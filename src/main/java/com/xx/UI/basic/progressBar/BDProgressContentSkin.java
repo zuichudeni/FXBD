@@ -88,6 +88,7 @@ public class BDProgressContentSkin extends BDSkin<BDProgressContent> {
                 .addListener(this::updateState, true, pause.hoverProperty(), close.hoverProperty())
                 .addListener(() -> {
                     BDTask<?> nv = control.getTask();
+                    pause.setSelected(nv != null && nv.isPaused());
                     updateState();
                     tempMapping.dispose();
                     if (nv != null)
@@ -99,6 +100,7 @@ public class BDProgressContentSkin extends BDSkin<BDProgressContent> {
                                             updateState();
                                             BDTask<?> task = control.getTask();
                                             if (task == null) return;
+                                            pause.setSelected(task.isPaused());
                                             Worker.State state = task.getState();
                                             switch (state) {
                                                 case RUNNING, READY, SCHEDULED -> {
@@ -130,6 +132,7 @@ public class BDProgressContentSkin extends BDSkin<BDProgressContent> {
                         bar.setProgress(ProgressIndicator.INDETERMINATE_PROGRESS);
                         title.setText("---");
                         message.setText("---");
+                        pause.setSelected(false);
                         pause.setDisable(true);
                         close.setDisable(true);
                         updatePseudoClass(null);
@@ -214,11 +217,16 @@ public class BDProgressContentSkin extends BDSkin<BDProgressContent> {
     public void initEvent() {
         mapping
                 .addEventHandler(pause, ActionEvent.ACTION, _ -> {
+                    BDTask<?> task = control.getTask();
+                    if (task == null) return;
                     boolean selected = pause.isSelected();
                     if (selected)
-                        control.getTask().pauseTask();
-                    else control.getTask().resumeTask();
+                        task.pauseTask();
+                    else task.resumeTask();
                 })
-                .addEventHandler(close, ActionEvent.ACTION, _ -> control.getTask().cancel());
+                .addEventHandler(close, ActionEvent.ACTION, _ -> {
+                    BDTask<?> task = control.getTask();
+                    if (task != null) task.cancel();
+                });
     }
 }

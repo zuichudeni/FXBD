@@ -14,5 +14,6 @@ public interface BDTabItemImp {
     }
 
     void check();
+
     BDTabItem initItem();
 }

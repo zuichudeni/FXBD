@@ -1,13 +1,19 @@
 package com.xx.UI.util;
 
+import java.util.Objects;
 import java.util.function.Supplier;
 
+/**
+ * 线程安全的延迟初始化容器：第一次 {@link #get()} 时执行 supplier，之后复用结果。
+ *
+ * @param <T> 值类型
+ */
 public class LazyValue<T> {
     private final Supplier<T> supplier;
     private volatile T value;
 
     public LazyValue(Supplier<T> supplier) {
-        this.supplier = supplier;
+        this.supplier = Objects.requireNonNull(supplier, "supplier不能为null");
     }
 
     public T get() {
@@ -22,6 +28,7 @@ public class LazyValue<T> {
     }
 
     public void applyIfNotNone(Apply<T> apply) {
+        Objects.requireNonNull(apply, "apply不能为null");
         if (!isNone())
             apply.handle(value);
     }

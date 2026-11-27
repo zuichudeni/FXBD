@@ -11,7 +11,6 @@ public class BDListView<T> extends ListView<T> {
     private final BDMapping mapping = new BDMapping();
     private final SimpleObjectProperty<BDListCellInitFactory<T>> listCellInitFactory = new SimpleObjectProperty<>();
 
-
     public BDListView(BDListCellInitFactory<T> initFactory) {
         setCellFactory(param -> new BDListCell<>((BDListView<T>) param));
         setListCellInitFactory(initFactory);

@@ -10,7 +10,10 @@ public interface Analyse<T extends Enum<?> & Analyse.BDTextEnum<T>> {
      * 给定一个段落的信息，返回该段落的block列表
      */
     List<DataBlock<T, ?>> transform(int paragraphIndex, Paragraph paragraph, BDTokenEntryList<T> tokenEntryList);
-    /** 返回该分析器的BDToken列表 */
+
+    /**
+     * 返回该分析器的BDToken列表
+     */
     List<BDToken<T>> getBDToken(String text);
 
     /**

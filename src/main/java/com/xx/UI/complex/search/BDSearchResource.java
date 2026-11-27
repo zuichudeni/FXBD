@@ -15,9 +15,13 @@ public abstract class BDSearchResource {
     protected abstract String getResource();
 
     protected abstract String getSelectedResource();
+
     protected abstract int getSelectedStartParagraph();
+
     protected abstract int getSelectedOffset();
+
     protected abstract IntegerProperty resultIndexProperty();
-    protected abstract void updateResult(int searchBlockIndex, List<BDSearchBox.SearchBlock> searchBlocks,Map<Integer,List<BDSearchBox.SearchResult>> resultMap);
+
+    protected abstract void updateResult(int searchBlockIndex, List<BDSearchBox.SearchBlock> searchBlocks, Map<Integer, List<BDSearchBox.SearchResult>> resultMap);
 
 }

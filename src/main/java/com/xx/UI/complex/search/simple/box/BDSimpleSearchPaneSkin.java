@@ -1,6 +1,7 @@
 package com.xx.UI.complex.search.simple.box;
 
 import com.xx.UI.ui.BDSkin;
+import javafx.application.Platform;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Priority;
@@ -27,23 +28,20 @@ public class BDSimpleSearchPaneSkin extends BDSkin<BDSimpleSearchPane> {
     public void initProperty() {
         mapping.addChildren(control.simpleSearchBox.getMapping())
                 .addListener(() -> {
-                    if (control.isShowSearchBox())
+                    if (control.isShowSearchBox()) {
                         root.getChildren().addFirst(control.simpleSearchBox);
-                    else root.getChildren().remove(control.simpleSearchBox);
-                    control.simpleSearchBox.clean();
+                        control.refresh();
+                    } else {
+                        root.getChildren().remove(control.simpleSearchBox);
+                        control.simpleSearchBox.clean();
+                    }
                 }, true, control.showSearchBoxProperty())
                 .addListener(() -> {
                     if (control.getContent() != null)
                         contentPane.getChildren().setAll(control.getContent());
                     else contentPane.getChildren().clear();
                 }, true, control.contentProperty())
-                .addListener(() -> {
-                    if (!control.isShowSearchBox()) {
-                        control.simpleSearchBox.clean();
-                        control.refresh();
-                    }
-                }, false, control.showSearchBoxProperty())
-                .bindBidirectional(control.simpleSearchBox.show,control.showSearchBoxProperty() );
+                .bindBidirectional(control.simpleSearchBox.show, control.showSearchBoxProperty());
     }
 
     @Override
@@ -52,9 +50,12 @@ public class BDSimpleSearchPaneSkin extends BDSkin<BDSimpleSearchPane> {
         KeyCombination close = KeyCombination.keyCombination("Esc");
         mapping.addEventFilter(control, KeyEvent.KEY_PRESSED, event -> {
             if (search.match(event)) {
-                control.setShowSearchBox(true);
-                control.simpleSearchBox.requestFocus();
-                control.simpleSearchBox.applyCss();
+                if (!control.isShowSearchBox())
+                    control.setShowSearchBox(true);
+                Platform.runLater(() -> {
+                    control.simpleSearchBox.requestFocus();
+                    control.simpleSearchBox.applyCss();
+                });
             }
             if (close.match(event)) {
                 control.setShowSearchBox(false);

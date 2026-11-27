@@ -8,11 +8,21 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public abstract class BDAnalyse<T extends Enum<?> & Analyse.BDTextEnum<T>> implements Analyse<T> {
+    private static final Logger LOGGER = Logger.getLogger(BDAnalyse.class.getName());
     final Map<Integer, List<DataBlock<T, ?>>> dataBlockCacheMap = new ConcurrentHashMap<>();
     final Map<Integer, BDTokenEntryList<T>> tokenEntryCacheMap = new ConcurrentHashMap<>();
     private final AtomicBoolean processing = new AtomicBoolean(false);
+    private volatile boolean shutdown;
+    /**
+     * 文本版本号。增量编辑会递增；后台全量分析完成时版本不一致则丢弃结果，
+     * 防止旧文本的 token 覆盖新缓存。
+     */
+    private final java.util.concurrent.atomic.AtomicLong revision =
+            new java.util.concurrent.atomic.AtomicLong();
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "BDAnalyse-Worker");
         thread.setDaemon(true); // 设置为守护线程
@@ -77,8 +87,9 @@ public abstract class BDAnalyse<T extends Enum<?> & Analyse.BDTextEnum<T>> imple
     }
 
     public void setTextAsync(String text, Runnable onComplete) {
-        if (!rendering) return;
+        if (!rendering || shutdown) return;
         synchronized (taskLock) {
+            if (shutdown) return;
             // 取消当前正在运行的任务
             cancelCurrentTask();
 
@@ -91,10 +102,17 @@ public abstract class BDAnalyse<T extends Enum<?> & Analyse.BDTextEnum<T>> imple
                     }
             );
 
-            // 提交新任务
+            // 提交新任务，并记录本次分析对应的文本版本
+            long taskRevision = revision.incrementAndGet();
             TaskContext<T> finalNewContext = newContext;
-            Future<?> future = executor.submit(() ->
-                    processTextAsync(text, cancellationFlag, finalNewContext.completionCallback));
+            Future<?> future;
+            try {
+                future = executor.submit(() ->
+                        processTextAsync(text, cancellationFlag, finalNewContext.completionCallback, taskRevision));
+            } catch (java.util.concurrent.RejectedExecutionException e) {
+                // 工厂已 dispose / 线程池已关闭：忽略迟到的分析请求
+                return;
+            }
 
             // 更新任务上下文
             newContext = new TaskContext<>(future, cancellationFlag, newContext.completionCallback);
@@ -103,7 +121,7 @@ public abstract class BDAnalyse<T extends Enum<?> & Analyse.BDTextEnum<T>> imple
     }
 
     private void processTextAsync(String text, AtomicBoolean cancellationFlag,
-                                  Runnable completionCallback) {
+                                  Runnable completionCallback, long taskRevision) {
         // 线程开始执行时设置处理状态
         processing.set(true);
 
@@ -116,40 +134,39 @@ public abstract class BDAnalyse<T extends Enum<?> & Analyse.BDTextEnum<T>> imple
             // 执行文本转换
             Map<Integer, BDTokenEntryList<T>> tempTokenEntryMap = transformTokenEntry(text);
 
-            // 再次检查取消状态
-            if (cancellationFlag.get()) {
+            // 再次检查取消状态与文本版本
+            if (cancellationFlag.get() || taskRevision != revision.get()) {
                 return;
             }
 
             // 安全更新共享状态
             synchronized (taskLock) {
-                // 只有在任务未被取消时才更新缓存
-                if (!cancellationFlag.get()) {
+                // 只有在任务未被取消、且文本没有被增量编辑时才更新缓存
+                if (!cancellationFlag.get() && taskRevision == revision.get()) {
                     tokenEntryCacheMap.clear();
                     dataBlockCacheMap.clear();
                     tokenEntryCacheMap.putAll(tempTokenEntryMap);
+                } else {
+                    return;
                 }
             }
 
             // 只有在任务成功完成时才回调
-            if (!cancellationFlag.get()) {
-                // 安全更新UI
-                Platform.runLater(() -> {
-                    if (!cancellationFlag.get()) {
-                        try {
-                            completionCallback.run();
-                        } catch (Exception e) {
-                            // 防止回调异常影响后续处理
-                            e.printStackTrace();
-                        }
+            Platform.runLater(() -> {
+                if (!cancellationFlag.get() && taskRevision == revision.get()) {
+                    try {
+                        completionCallback.run();
+                    } catch (Exception e) {
+                        // 防止回调异常影响后续处理
+                        LOGGER.log(Level.WARNING, "分析完成回调执行失败", e);
                     }
-                });
-            }
+                }
+            });
         } catch (CancellationException e) {
             // 任务被取消，正常退出
         } catch (Exception e) {
             // 记录异常但不抛出，避免影响后续任务
-            e.printStackTrace();
+            LOGGER.log(Level.WARNING, "文本分析失败", e);
             // 可以考虑在这里执行错误回调
         } finally {
             // 确保处理状态被重置
@@ -160,20 +177,10 @@ public abstract class BDAnalyse<T extends Enum<?> & Analyse.BDTextEnum<T>> imple
     private void cancelCurrentTask() {
         TaskContext<T> currentContext = currentTaskContext.get();
         if (currentContext != null && !currentContext.future.isDone()) {
-            // 设置取消标志
+            // 设置取消标志并中断；不要在 FX 线程上等待 future，
+            // 否则一次全量语法分析会把 UI 卡住最多 100ms。
             currentContext.cancellationFlag.set(true);
-            // 尝试中断线程
             currentContext.future.cancel(true);
-
-            // 等待任务取消完成（有限等待）
-            try {
-                currentContext.future.get(100, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException | ExecutionException | TimeoutException e) {
-                // 任务取消可能需要时间，这里忽略超时
-            } catch (CancellationException e) {
-                // 任务已被取消，正常情况，无需处理
-                // 可以记录日志：logger.debug("Task was cancelled", e);
-            }
         }
     }
 
@@ -194,29 +201,17 @@ public abstract class BDAnalyse<T extends Enum<?> & Analyse.BDTextEnum<T>> imple
 
     // 关闭线程池（在不再需要时调用）
     public void shutdown() {
+        shutdown = true;
         synchronized (taskLock) {
             cancelCurrentTask();
-
-            // 关闭线程池
+            // 优雅关闭但不等待：等待会让 FX 线程卡顿，线程为守护线程可安全退出
             executor.shutdown();
-            try {
-                // 等待现有任务完成
-                if (!executor.awaitTermination(1, TimeUnit.SECONDS)) {
-                    executor.shutdownNow();
-                    // 再次等待
-                    if (!executor.awaitTermination(1, TimeUnit.SECONDS)) {
-                        System.err.println("BDAnalyse executor did not terminate");
-                    }
-                }
-            } catch (InterruptedException e) {
-                executor.shutdownNow();
-                Thread.currentThread().interrupt();
-            }
         }
     }
 
     // 强制关闭
     public void shutdownNow() {
+        shutdown = true;
         synchronized (taskLock) {
             cancelCurrentTask();
             executor.shutdownNow();
@@ -234,6 +229,7 @@ public abstract class BDAnalyse<T extends Enum<?> & Analyse.BDTextEnum<T>> imple
 
     void append(int paragraphIndex, int offset, List<Paragraph> paragraphs) {
         if (paragraphs == null || paragraphs.isEmpty()) throw new IllegalArgumentException("变化的段落不能为空");
+        revision.incrementAndGet();
         T type = getUndefinedType();
         BDTokenEntryList<T> entryList = tokenEntryCacheMap.get(paragraphIndex);
         if (entryList != null) {
@@ -243,24 +239,40 @@ public abstract class BDAnalyse<T extends Enum<?> & Analyse.BDTextEnum<T>> imple
         }
         if (paragraphs.size() > 1) {
             addParagraphIndex(paragraphIndex + 1, paragraphs.size() - 1);
+            BDTokenEntryList<T> suffix = null;
             if (entryList != null) {
-                BDTokenEntryList<T> remove = entryList.remove(offset);
-                entryList.addTokenEntry(entryList.getTokenEntries().isEmpty() ? 0 : entryList.getTokenEntries().getLast().getEnd(), paragraphs.getFirst(), type);
-                remove.addTokenEntry(0, paragraphs.getLast(), type);
-                tokenEntryCacheMap.put(paragraphIndex + paragraphs.size() - 1, remove);
+                // 先取出 offset 之后的旧 token，再插入第一行，避免把刚插入的内容又 remove 掉
+                suffix = entryList.remove(offset);
+                entryList.addTokenEntry(offset, paragraphs.getFirst(), type);
             }
-            for (int i = 1; i < paragraphs.size(); i++) {
+            // 中间行使用未定义类型占位；最后一行需要保留原行尾 token 并整体右移
+            for (int i = 1; i < paragraphs.size() - 1; i++) {
                 BDTokenEntryList<T> value = new BDTokenEntryList<>(type);
-                int length = paragraphs.get(i).getLength();
-                value.addTokenEntry(new BDTokenEntry<>(0, length, type, null));
+                value.addTokenEntry(new BDTokenEntry<>(0, paragraphs.get(i).getLength(), type, null));
                 tokenEntryCacheMap.put(paragraphIndex + i, value);
             }
+            BDTokenEntryList<T> lastRow = new BDTokenEntryList<>(type);
+            int lastLength = paragraphs.getLast().getLength();
+            if (lastLength > 0) {
+                lastRow.addTokenEntry(new BDTokenEntry<>(0, lastLength, type, null));
+            }
+            if (suffix != null) {
+                for (BDTokenEntry<T> entry : suffix.getTokenEntries()) {
+                    lastRow.addTokenEntry(new BDTokenEntry<>(
+                            entry.getStart() + lastLength,
+                            entry.getEnd() + lastLength,
+                            entry.getType(),
+                            entry.getInfo()));
+                }
+            }
+            tokenEntryCacheMap.put(paragraphIndex + paragraphs.size() - 1, lastRow);
         }
         dataBlockCacheMap.clear();
     }
 
     void append(int paragraphIndex, int offset, List<Paragraph> paragraphs, T type) {
         if (paragraphs == null || paragraphs.isEmpty()) throw new IllegalArgumentException("变化的段落不能为空");
+        revision.incrementAndGet();
         BDTokenEntryList<T> entryList = tokenEntryCacheMap.get(paragraphIndex);
         if (entryList == null) {
             entryList = new BDTokenEntryList<>(type.undefinedType());
@@ -270,16 +282,26 @@ public abstract class BDAnalyse<T extends Enum<?> & Analyse.BDTextEnum<T>> imple
 
         if (paragraphs.size() > 1) {
             addParagraphIndex(paragraphIndex + 1, paragraphs.size() - 1);
-            BDTokenEntryList<T> remove = entryList.remove(offset);
-            entryList.addTokenEntry(entryList.getTokenEntries().isEmpty() ? 0 : entryList.getTokenEntries().getLast().getEnd(), paragraphs.getFirst(), type);
-            remove.addTokenEntry(0, paragraphs.getLast(), type);
-            tokenEntryCacheMap.put(paragraphIndex + paragraphs.size() - 1, remove);
-            for (int i = 1; i < paragraphs.size(); i++) {
+            BDTokenEntryList<T> suffix = entryList.remove(offset);
+            entryList.addTokenEntry(offset, paragraphs.getFirst(), type);
+            for (int i = 1; i < paragraphs.size() - 1; i++) {
                 BDTokenEntryList<T> value = new BDTokenEntryList<>(type);
-                int length = paragraphs.get(i).getLength();
-                value.addTokenEntry(new BDTokenEntry<>(0, length, type, null));
+                value.addTokenEntry(new BDTokenEntry<>(0, paragraphs.get(i).getLength(), type, null));
                 tokenEntryCacheMap.put(paragraphIndex + i, value);
             }
+            BDTokenEntryList<T> lastRow = new BDTokenEntryList<>(type);
+            int lastLength = paragraphs.getLast().getLength();
+            if (lastLength > 0) {
+                lastRow.addTokenEntry(new BDTokenEntry<>(0, lastLength, type, null));
+            }
+            for (BDTokenEntry<T> entry : suffix.getTokenEntries()) {
+                lastRow.addTokenEntry(new BDTokenEntry<>(
+                        entry.getStart() + lastLength,
+                        entry.getEnd() + lastLength,
+                        entry.getType(),
+                        entry.getInfo()));
+            }
+            tokenEntryCacheMap.put(paragraphIndex + paragraphs.size() - 1, lastRow);
         } else entryList.addTokenEntry(offset, paragraphs.getFirst(), type);
         dataBlockCacheMap.clear();
     }
@@ -305,6 +327,7 @@ public abstract class BDAnalyse<T extends Enum<?> & Analyse.BDTextEnum<T>> imple
 
     void delete(int startParagraphIndex, int startOffset, int endParagraphIndex, int endOffset, List<Paragraph> paragraphs) {
         if (paragraphs == null || paragraphs.isEmpty()) throw new IllegalArgumentException("变化的段落不能为空");
+        revision.incrementAndGet();
         if (paragraphs.size() == 1) {
             if (tokenEntryCacheMap.containsKey(startParagraphIndex))
                 tokenEntryCacheMap.get(startParagraphIndex).remove(startOffset, endOffset);

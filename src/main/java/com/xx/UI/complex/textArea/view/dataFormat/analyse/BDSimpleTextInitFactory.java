@@ -11,6 +11,7 @@ import javafx.scene.text.Text;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
 // 指定渲染，而不是通过匹配的方式。
 public class BDSimpleTextInitFactory<T extends Enum<?> & Analyse.BDTextEnum<T>> extends BDTextInitFactory<T> {
     private final Map<T, BDSimpleTextRendering<T>> textRenderingMap = new HashMap<>();
@@ -22,6 +23,7 @@ public class BDSimpleTextInitFactory<T extends Enum<?> & Analyse.BDTextEnum<T>> 
             {
                 rendering = false;
             }
+
             @Override
             public List<BDToken<T>> getBDToken(String text) {
                 return List.of();

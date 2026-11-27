@@ -15,7 +15,7 @@ public class BDRegulaInitFactory extends BDTextInitFactory<BlockEnumRegula> {
     }
 
     @Override
-    public void renderingText(Text text, Region textPane, DataBlock<BlockEnumRegula, ? > dataBlock) {
+    public void renderingText(Text text, Region textPane, DataBlock<BlockEnumRegula, ?> dataBlock) {
         // 设置默认字体
         text.getStyleClass().setAll("BDTextarea-java-text");
 
@@ -125,6 +125,6 @@ public class BDRegulaInitFactory extends BDTextInitFactory<BlockEnumRegula> {
     }
 
     @Override
-    public void renderingNode(Node node,Region nodePane, DataBlock<BlockEnumRegula, ? > dataBlock) {
+    public void renderingNode(Node node, Region nodePane, DataBlock<BlockEnumRegula, ?> dataBlock) {
     }
 }

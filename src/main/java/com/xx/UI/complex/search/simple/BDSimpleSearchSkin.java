@@ -10,8 +10,6 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.Region;
 import javafx.scene.text.Text;
 
-import java.util.concurrent.atomic.AtomicBoolean;
-
 public class BDSimpleSearchSkin extends BDSkin<BDSimpleSearch> {
     private final InputGroup inputGroup;
     private final TextField textField;
@@ -46,22 +44,30 @@ public class BDSimpleSearchSkin extends BDSkin<BDSimpleSearch> {
     public void initProperty() {
         mapping.bindBidirectional(control.searchProperty(), textField.textProperty())
                 .addListener(() -> {
-                    AtomicBoolean empty = new AtomicBoolean(!control.getSearch().isEmpty());
-                    control.getSearchUpdates().forEach(simpleSearchUpdate -> {
-                        if (simpleSearchUpdate.searchUpdate(control.getSearch()))
-                            empty.set(false);
-                    });
-                    textField.pseudoClassStateChanged(this.empty, empty.get());
+                    String search = control.getSearch();
+                    boolean noMatch = search == null || search.isEmpty();
+                    if (!noMatch) {
+                        noMatch = true;
+                        for (BDSimpleSearch.BDSimpleSearchUpdate update : control.getSearchUpdates()) {
+                            if (update.searchUpdate(search)) {
+                                noMatch = false;
+                                break;
+                            }
+                        }
+                    }
+                    textField.pseudoClassStateChanged(empty, noMatch);
                     adjustTextFieldWidth(textField);
-                     }, true, control.searchProperty());
+                }, true, control.searchProperty());
     }
-private void adjustTextFieldWidth(TextField textField) {
-    Text text = new Text(textField.getText());
-    text.setFont(textField.getFont()); // 使用相同的字体
-    double width = text.getLayoutBounds().getWidth();
-    // 加上内边距和边框宽度（通常 20-30 像素，可根据样式调整）
-    textField.setPrefWidth(Math.max(60,width + (text.getText().isEmpty() ?60:30)));
-}
+
+    private void adjustTextFieldWidth(TextField textField) {
+        Text text = new Text(textField.getText());
+        text.setFont(textField.getFont()); // 使用相同的字体
+        double width = text.getLayoutBounds().getWidth();
+        // 加上内边距和边框宽度（通常 20-30 像素，可根据样式调整）
+        textField.setPrefWidth(Math.max(60, width + (text.getText().isEmpty() ? 60 : 30)));
+    }
+
     @Override
     public void initEvent() {
         super.initEvent();

@@ -24,20 +24,23 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class Util {
-    //    图像缓存
-    private static final Map<String, SoftReference<Image>> imageCache = new HashMap<>();
+    //    图像缓存（并行加载图片时保证线程安全）
+    private static final Map<String, SoftReference<Image>> imageCache = new ConcurrentHashMap<>();
 
-public static Image getImage(String path) {
-    SoftReference<Image> ref = imageCache.get(path);
-    Image image = (ref != null) ? ref.get() : null;
-    if (image == null) {
-        image = new Image(Objects.requireNonNull(Util.class.getResourceAsStream(path)));
-        imageCache.put(path, new SoftReference<>(image));
+    public static Image getImage(String path) {
+        Objects.requireNonNull(path, "图片路径不能为null");
+        SoftReference<Image> ref = imageCache.get(path);
+        Image image = (ref != null) ? ref.get() : null;
+        if (image == null) {
+            image = new Image(Objects.requireNonNull(Util.class.getResourceAsStream(path),
+                    "图片资源不存在: " + path));
+            imageCache.put(path, new SoftReference<>(image));
+        }
+        return image;
     }
-    return image;
-}
 
     public static String getResourceUrl(String path) {
         return Objects.requireNonNull(Util.class.getResource(path)).toExternalForm();
@@ -48,13 +51,14 @@ public static Image getImage(String path) {
     }
 
     public static ImageView getImageView(double fillWidth, String path) {
-        ImageView imageView = new ImageView(getResourceUrl(path));
+        ImageView imageView = new ImageView(getImage(path));
         imageView.setPreserveRatio(true);
         imageView.setFitWidth(fillWidth);
         return imageView;
     }
 
     public static ImageView getImageView(double fillWidth, String path, InitImageView initImageView) {
+        Objects.requireNonNull(initImageView, "initImageView不能为null");
         Image image = getImage(path);
         ImageView imageView = new ImageView(image);
         imageView.setPreserveRatio(true);
@@ -64,6 +68,7 @@ public static Image getImage(String path) {
     }
 
     public static ImageView getImageView(double fillWidth, BDIcon icon) {
+        Objects.requireNonNull(icon, "icon不能为null");
         Image image = getImage(icon);
         ImageView imageView = new ImageView(image);
         imageView.setPreserveRatio(true);
@@ -72,6 +77,7 @@ public static Image getImage(String path) {
     }
 
     public static ImageView getImageView(double fillWidth, BDIcon icon, InitImageView initImageView) {
+        Objects.requireNonNull(initImageView, "initImageView不能为null");
         ImageView imageView = getImageView(fillWidth, icon);
         initImageView.initImageView(imageView);
         return imageView;
@@ -179,6 +185,8 @@ public static Image getImage(String path) {
      *
      */
     public static BooleanProperty focusWithIn(Node node, BDMapping mapping) {
+        Objects.requireNonNull(node, "node不能为null");
+        Objects.requireNonNull(mapping, "mapping不能为null");
         SimpleBooleanProperty focusWithIn = new SimpleBooleanProperty();
         BDMapping temp = new BDMapping();
         BDMapping temp1 = new BDMapping();
@@ -206,13 +214,14 @@ public static Image getImage(String path) {
     public static int countNewlines(String text) {
         if (text == null) return 0;
         int count = 0;
-        for (char c : text.toCharArray()) {
-            if (c == '\n') count++;
+        for (int i = 0, n = text.length(); i < n; i++) {
+            if (text.charAt(i) == '\n') count++;
         }
         return count;
     }
 
     public static <T extends Node> T searchEventTargetNode(EventTarget target, Class<T> type) {
+        Objects.requireNonNull(type, "type不能为null");
         if (target instanceof Node node) {
             while (node != null) {
                 if (type.isInstance(node)) return type.cast(node);
@@ -223,6 +232,7 @@ public static Image getImage(String path) {
     }
 
     public static <T extends Node> List<T> searchEventTargetNodes(EventTarget target, Class<T> type) {
+        Objects.requireNonNull(type, "type不能为null");
         List<T> list = new ArrayList<>();
         if (target instanceof Node node) {
             while (node != null) {
@@ -235,6 +245,7 @@ public static Image getImage(String path) {
 
     //    返回项目下的文件路径。
     public static Path getPath(String relativePath) {
+        Objects.requireNonNull(relativePath, "relativePath不能为null");
         Path filePath = Paths.get("").toAbsolutePath().resolve(relativePath);
         if (!Files.exists(filePath)) {
             // 创建父目录
@@ -259,7 +270,8 @@ public static Image getImage(String path) {
     public interface InitImageView {
         void initImageView(ImageView imageView);
     }
-    public interface InitText{
+
+    public interface InitText {
         void initText(Text text);
     }
 }

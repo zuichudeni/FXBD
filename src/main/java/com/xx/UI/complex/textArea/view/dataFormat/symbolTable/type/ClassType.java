@@ -22,8 +22,14 @@ public class ClassType implements Type {
         this.enclosingScope = enclosingScope;
     }
 
-    @Override public String getName() { return className; }
-    public List<Type> getTypeArguments() { return typeArguments; }
+    @Override
+    public String getName() {
+        return className;
+    }
+
+    public List<Type> getTypeArguments() {
+        return typeArguments;
+    }
 
     @Override
     public boolean isAssignableFrom(Type other) {

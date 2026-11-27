@@ -43,15 +43,15 @@ public class BDJsonTextInitFactory extends BDTextInitFactory<BlockEnumJson> {
                     }, MARK_DIRECTION.RIGHT));
                 text.getStyleClass().add("bracket");
                 break;
-                case T__4: // [
-                    if (dataBlock.getMark() == null)
-                        dataBlock.setMark(new Mark(dataBlock, new MarkNode() {
-                            {
-                                setText("Array");
-                            }
-                        }, MARK_DIRECTION.RIGHT));
-                    text.getStyleClass().add("bracket");
-                    break;
+            case T__4: // [
+                if (dataBlock.getMark() == null)
+                    dataBlock.setMark(new Mark(dataBlock, new MarkNode() {
+                        {
+                            setText("Array");
+                        }
+                    }, MARK_DIRECTION.RIGHT));
+                text.getStyleClass().add("bracket");
+                break;
             case T__2: // }
             case T__5: // ]
                 text.getStyleClass().add("bracket");

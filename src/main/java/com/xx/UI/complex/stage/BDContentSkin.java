@@ -21,6 +21,9 @@ import java.util.Map;
 
 import static com.xx.UI.complex.stage.BDContent.DRAG_ITEM;
 
+/**
+ * BDContent 皮肤：负责装配中心/侧边栏 SplitPane、处理跨内容区拖拽与快捷键切换。
+ */
 public class BDContentSkin extends BDSkin<BDContent> {
 
     private BDSidebar tempSidebar;
@@ -38,7 +41,7 @@ public class BDContentSkin extends BDSkin<BDContent> {
         AnchorPane.setBottomAnchor(control.verticalSplitPane, .0);
         AnchorPane.setLeftAnchor(control.verticalSplitPane, .0);
         AnchorPane.setRightAnchor(control.notificationPane, .0);
-        AnchorPane.setBottomAnchor(control.notificationPane,.0);
+        AnchorPane.setBottomAnchor(control.notificationPane, .0);
         control.notificationPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         control.verticalSplitPane.setOrientation(Orientation.VERTICAL);
         control.leftSplitPane.setOrientation(Orientation.VERTICAL);
@@ -85,10 +88,10 @@ public class BDContentSkin extends BDSkin<BDContent> {
             control.text.getStyleClass().addAll("bd-content-tooltip-text", control.styleClass);
         else control.text.getStyleClass().add("bd-content-tooltip-text");
         if (control.styleClass != null)
-            control.notificationPane.getStyleClass().addAll("bd-content-notification-pane",control.styleClass);
+            control.notificationPane.getStyleClass().addAll("bd-content-notification-pane", control.styleClass);
         else control.notificationPane.getStyleClass().addAll("bd-content-notification-pane");
         if (control.styleClass != null)
-            control.notification.getStyleClass().addAll("bd-content-notification",control.styleClass);
+            control.notification.getStyleClass().addAll("bd-content-notification", control.styleClass);
         else control.notification.getStyleClass().addAll("bd-content-notification");
         control.setMinSize(0, 0);
         control.horizontalRootPane.setMinSize(0, 0);
@@ -98,13 +101,13 @@ public class BDContentSkin extends BDSkin<BDContent> {
     @Override
     public void initProperty() {
         mapping.addListener(() -> {
-            control.centerPane.getChildren().clear();
-            if (control.getContent() != null)
-                control.centerPane.getChildren().add(control.getContent());
-        }, true, control.contentProperty())
-                .addListener(()->control.notification.getChildren().setAll(control.notifications),true, (Observable) control.notifications)
-                .bindProperty(control.notificationPane.visibleProperty(),control.notifications.isNotNull())
-                .bindProperty(control.notificationPane.maxHeightProperty(),control.horizontalRootPane.heightProperty());
+                    control.centerPane.getChildren().clear();
+                    if (control.getContent() != null)
+                        control.centerPane.getChildren().add(control.getContent());
+                }, true, control.contentProperty())
+                .addListener(() -> control.notification.getChildren().setAll(control.notifications), true, (Observable) control.notifications)
+                .bindProperty(control.notificationPane.visibleProperty(), control.notifications.isNotNull())
+                .bindProperty(control.notificationPane.maxHeightProperty(), control.horizontalRootPane.heightProperty());
     }
 
     @Override

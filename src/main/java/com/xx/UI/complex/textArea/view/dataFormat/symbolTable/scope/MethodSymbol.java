@@ -11,21 +11,38 @@ public class MethodSymbol extends Symbol {
     private final List<String> parameterNames = new ArrayList<>();
     private boolean isConstructor;
     private Type returnType;
-    
+
     public MethodSymbol(String name, Type returnType, Scope scope) {
         super(name, returnType, scope);
         this.returnType = returnType;
     }
-    
+
     public void addParameter(Type type, String name) {
         parameterTypes.add(type);
         parameterNames.add(name);
     }
-    
-    public List<Type> getParameterTypes() { return parameterTypes; }
-    public List<String> getParameterNames() { return parameterNames; }
-    public boolean isConstructor() { return isConstructor; }
-    public void setConstructor(boolean constructor) { isConstructor = constructor; }
-    public Type getReturnType() { return returnType; }
-    public void setReturnType(Type returnType) { this.returnType = returnType; }
+
+    public List<Type> getParameterTypes() {
+        return parameterTypes;
+    }
+
+    public List<String> getParameterNames() {
+        return parameterNames;
+    }
+
+    public boolean isConstructor() {
+        return isConstructor;
+    }
+
+    public void setConstructor(boolean constructor) {
+        isConstructor = constructor;
+    }
+
+    public Type getReturnType() {
+        return returnType;
+    }
+
+    public void setReturnType(Type returnType) {
+        this.returnType = returnType;
+    }
 }

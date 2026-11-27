@@ -17,7 +17,7 @@ public class Launch extends Application {
 
     @Override
     public void start(Stage stage) {
-        service = new Service<Double>() {
+        service = new Service<>() {
             @Override
             protected Task<Double> createTask() {
                 return new Task<>() {
@@ -25,7 +25,7 @@ public class Launch extends Application {
                     protected Double call() throws InterruptedException {
                         for (int i = 0; i < 10; i++) {
                             Thread.sleep(100);
-                            updateProgress(i,10);
+                            updateProgress(i, 10);
                         }
                         return 0.0;
                     }

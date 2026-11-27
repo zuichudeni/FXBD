@@ -10,7 +10,6 @@ import javafx.beans.binding.Bindings;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
 import javafx.geometry.Orientation;
-import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
@@ -26,6 +25,8 @@ public class BDSearchBoxSkin extends BDSkin<BDSearchBox> {
     private static final PseudoClass ERROR =
             PseudoClass.getPseudoClass("error");
     public ContextMenu searchFilterButtonContextMenu;
+    private CheckMenuItem searchSelect;
+    private CheckMenuItem wholeWord;
     private SplitPane splitPane;
     private StackPane retractContent;
     private BDButton retractButton;
@@ -55,7 +56,6 @@ public class BDSearchBoxSkin extends BDSkin<BDSearchBox> {
     private HBox leftBottom;
     private HBox rightTop;
     private HBox rightBottom;
-    private CheckMenuItem searchSelect;
 
     protected BDSearchBoxSkin(BDSearchBox bdSearchBox) {
         super(bdSearchBox);
@@ -66,11 +66,17 @@ public class BDSearchBoxSkin extends BDSkin<BDSearchBox> {
         KeyCombination newLine = KeyCombination.keyCombination("Ctrl+Shift+Enter");
         KeyCombination caseKey = KeyCombination.keyCombination("Alt+C");
         KeyCombination regularExpression = KeyCombination.keyCombination("Alt+X");
+        KeyCombination wholeWordKey = KeyCombination.keyCombination("Alt+W");
+        KeyCombination filterKey = KeyCombination.keyCombination("Ctrl+Alt+F");
+        KeyCombination historyKey = KeyCombination.keyCombination("Alt+Down");
         KeyCombination searchSelectText = KeyCombination.keyCombination("Ctrl+Alt+E");
         searchSelect.setAccelerator(searchSelectText);
         mapping
                 .addEventHandler(searchPreviousButton, ActionEvent.ACTION, _ -> control.previousSearchBlock())
                 .addEventHandler(searchNextButton, ActionEvent.ACTION, _ -> control.nextSearchBlock())
+                .addEventHandler(searchHistoryButton, ActionEvent.ACTION, _ -> showSearchHistory())
+                .addEventHandler(replaceHistoryButton, ActionEvent.ACTION, _ -> showReplaceHistory())
+                .addEventHandler(searchMorButton, ActionEvent.ACTION, _ -> showMoreMenu())
                 .addEventHandler(searchFilterButton, ActionEvent.ACTION, _ -> {
                     searchFilterButtonContextMenu.show(searchFilterButton, Side.BOTTOM, 0, 0);
                 })
@@ -80,18 +86,46 @@ public class BDSearchBoxSkin extends BDSkin<BDSearchBox> {
                         searchCaseButton.fire();
                     if (regularExpression.match(event))
                         searchRegularExpressionButton.fire();
+                    if (wholeWordKey.match(event))
+                        wholeWord.setSelected(!wholeWord.isSelected());
+                    if (filterKey.match(event))
+                        searchFilterButtonContextMenu.show(searchFilterButton, Side.BOTTOM, 0, 0);
                     if (searchFilterButtonContextMenu.isShowing() && searchSelectText.match(event))
                         searchSelect.setSelected(!searchSelect.isSelected());
                 })
                 .addEventFilter(searchField, KeyEvent.KEY_PRESSED, event -> {
-                    if (event.getCode().equals(KeyCode.ENTER))
+                    if (historyKey.match(event)) {
                         event.consume();
-                    if (newLine.match(event)) searchNewLineButton.fire();
+                        showSearchHistory();
+                        return;
+                    }
+                    if (newLine.match(event)) {
+                        event.consume();
+                        searchNewLineButton.fire();
+                        return;
+                    }
+                    if (event.getCode().equals(KeyCode.ENTER)) {
+                        event.consume();
+                        control.addSearchHistory(searchField.getText());
+                        if (event.isShiftDown()) control.previousSearchBlock();
+                        else control.nextSearchBlock();
+                    }
                 })
                 .addEventFilter(replaceField, KeyEvent.KEY_PRESSED, event -> {
-                    if (event.getCode().equals(KeyCode.ENTER))
+                    if (historyKey.match(event)) {
                         event.consume();
-                    if (newLine.match(event)) replaceNewLineButton.fire();
+                        showReplaceHistory();
+                        return;
+                    }
+                    if (newLine.match(event)) {
+                        event.consume();
+                        replaceNewLineButton.fire();
+                        return;
+                    }
+                    if (event.getCode().equals(KeyCode.ENTER)) {
+                        event.consume();
+                        replaceButton.fire();
+                    }
                 })
                 .addEventHandler(retractButton, ActionEvent.ACTION, _ -> control.setRetract(!control.isRetract()))
                 .addEventHandler(searchCleanButton, ActionEvent.ACTION, _ -> {
@@ -113,44 +147,154 @@ public class BDSearchBoxSkin extends BDSkin<BDSearchBox> {
                 .addEventHandler(searchCaseButton, ActionEvent.ACTION, _ -> searchField.requestFocus())
                 .addEventHandler(searchRegularExpressionButton, ActionEvent.ACTION, _ -> searchField.requestFocus())
                 .addEventHandler(replaceButton, ActionEvent.ACTION, _ -> {
-                    BDTextAreaContent.Point start = null;
-                    BDTextAreaContent.Point end = null;
-                    for (List<BDSearchBox.SearchResult> value : control.getSearchResults().values()) {
-                        List<BDSearchBox.SearchResult> list = value
-                                .stream()
-                                .filter(r -> r.resultIndex() == control.getSearchBlockIndex())
-                                .toList();
-                        if (!list.isEmpty()) {
-                            start = new BDTextAreaContent.Point(list.getFirst().line(), list.getFirst().startOffset());
-                            end = new BDTextAreaContent.Point(list.getLast().line(), list.getLast().endOffset());
-                            break;
-                        }
-                    }
-                    control.searchPane.replace(start, end, replaceField.getText());
+                    int index = control.getSearchBlockIndex();
+                    List<BDSearchBox.SearchBlock> blocks = control.getSearchBlocks();
+                    if (index < 0 || index >= blocks.size()) return;
+                    List<BDSearchBox.SearchResult> list = blocks.get(index).getResults();
+                    if (list.isEmpty()) return;
+                    BDTextAreaContent.Point start = new BDTextAreaContent.Point(
+                            list.getFirst().line(), list.getFirst().startOffset());
+                    BDTextAreaContent.Point end = new BDTextAreaContent.Point(
+                            list.getLast().line(), list.getLast().endOffset());
+                    String replacement = replaceField.getText();
+                    control.addReplaceHistory(replacement);
+                    control.searchPane.replace(start, end, replacement);
                     Platform.runLater(control::refresh);
                 })
                 .addEventHandler(replaceAllButton, ActionEvent.ACTION, _ -> {
-                    String patter = control.getRegularExpression();
-                    String resource = control.isSearchSelected()?control.searchPane.bdSearchResource.getSelectedResource(): control.searchPane.bdSearchResource.getResource();
+                    String pattern = control.getRegularExpression();
+                    if (pattern.isEmpty()) return;
+                    String resource = control.isSearchSelected()
+                            ? control.searchPane.bdSearchResource.getSelectedResource()
+                            : control.searchPane.bdSearchResource.getResource();
                     String replaceStr = replaceField.getText();
-                    control.searchPane.replaceAll().replace(resource, resource.replaceAll(patter, replaceStr), replaceStr,control.isSearchSelected());
+                    try {
+                        if (!control.isSearchRegex()
+                                && control.searchPane.replaceAllMatches(
+                                        control.getSearchBlocks(), replaceStr)) {
+                            // 字面量逐块替换，保留未命中区域的节点/样式
+                            control.addReplaceHistory(replaceStr);
+                            Platform.runLater(control::refresh);
+                            return;
+                        }
+                        String replaced = replaceAllMatches(resource, pattern, replaceStr,
+                                control.isWholeWord());
+                        control.addReplaceHistory(replaceStr);
+                        control.searchPane.replaceAll().replace(resource, replaced, replaceStr, control.isSearchSelected());
+                        Platform.runLater(control::refresh);
+                    } catch (IllegalArgumentException ex) {
+                        // 非法正则或非法分组引用：保留原内容并清空结果
+                        control.searchPane.clearSearch();
+                    }
                 });
+    }
+
+    /**
+     * 替换全部匹配；与搜索保持一致，wholeWord 为 true 时只替换完整单词。
+     */
+    private static String replaceAllMatches(String source, String regex, String replacement,
+                                            boolean wholeWord) {
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(regex);
+        java.util.regex.Matcher matcher = pattern.matcher(source);
+        StringBuilder result = new StringBuilder(source.length());
+        while (matcher.find()) {
+            if (matcher.start() == matcher.end()) continue;
+            if (wholeWord && !isWholeWord(source, matcher.start(), matcher.end())) continue;
+            matcher.appendReplacement(result, replacement);
+        }
+        matcher.appendTail(result);
+        return result.toString();
+    }
+
+    private static boolean isWholeWord(String text, int start, int end) {
+        boolean left = start <= 0 || !isWordChar(text.charAt(start - 1));
+        boolean right = end >= text.length() || !isWordChar(text.charAt(end));
+        return left && right;
+    }
+
+    private static boolean isWordChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_';
+    }
+
+    private void showSearchHistory() {
+        showHistoryMenu(searchHistoryButton, control.getSearchHistory(), searchField);
+    }
+
+    private void showReplaceHistory() {
+        showHistoryMenu(replaceHistoryButton, control.getReplaceHistory(), replaceField);
+    }
+
+    private void showHistoryMenu(javafx.scene.Node owner, List<String> history, TextArea field) {
+        ContextMenu menu = new ContextMenu();
+        if (history.isEmpty()) {
+            MenuItem empty = new MenuItem("暂无历史");
+            empty.setDisable(true);
+            menu.getItems().add(empty);
+        } else {
+            for (String text : history) {
+                MenuItem item = new MenuItem(text);
+                item.setOnAction(_ -> {
+                    field.setText(text);
+                    field.positionCaret(text.length());
+                    field.requestFocus();
+                });
+                menu.getItems().add(item);
+            }
+            menu.getItems().add(new SeparatorMenuItem());
+            MenuItem clear = new MenuItem("清空历史");
+            clear.setOnAction(_ -> {
+                if (field == searchField) control.clearSearchHistory();
+                else control.clearReplaceHistory();
+            });
+            menu.getItems().add(clear);
+        }
+        menu.show(owner, Side.BOTTOM, 0, 0);
+    }
+
+    private void showMoreMenu() {
+        ContextMenu menu = new ContextMenu();
+        MenuItem clearSearch = new MenuItem("清空搜索历史");
+        clearSearch.setOnAction(_ -> control.clearSearchHistory());
+        MenuItem clearReplace = new MenuItem("清空替换历史");
+        clearReplace.setOnAction(_ -> control.clearReplaceHistory());
+        MenuItem focusField = new MenuItem("聚焦搜索框");
+        focusField.setOnAction(_ -> {
+            searchField.requestFocus();
+            searchField.selectAll();
+        });
+        menu.getItems().addAll(focusField, new SeparatorMenuItem(), clearSearch, clearReplace);
+        menu.show(searchMorButton, Side.BOTTOM, 0, 0);
     }
 
     @Override
     public void initProperty() {
+        if (searchFilterButtonContextMenu != null) {
+            mapping.addDisposeEvent(searchFilterButtonContextMenu::hide);
+        }
         mapping.binding(searchResultText.textProperty(), Bindings.createStringBinding(() -> {
-                    boolean b = searchField.getText() != null && !searchField.getText().isEmpty() && control.getSearchBlockCount() == 0;
-                    searchResultText.pseudoClassStateChanged(ERROR, b);
+                    if (control.isSearching()) {
+                        searchResultText.pseudoClassStateChanged(ERROR, false);
+                        return "搜索中…";
+                    }
+                    String error = control.getSearchError();
+                    if (error != null && !error.isEmpty()) {
+                        searchResultText.pseudoClassStateChanged(ERROR, true);
+                        return error;
+                    }
+                    boolean noResult = searchField.getText() != null
+                            && !searchField.getText().isEmpty() && control.getSearchBlockCount() == 0;
+                    searchResultText.pseudoClassStateChanged(ERROR, noResult);
                     if (control.getSearchBlockCount() == 0) return "0 个结果";
                     return control.getSearchBlockIndex() + 1 + " / " + control.getSearchBlockCount();
-                }, control.searchBlockCountProperty(), control.searchBlockIndexProperty(), searchField.textProperty()))
-                .bindProperty(rightTop.prefHeightProperty(),leftTop.heightProperty())
-                .bindProperty(rightBottom.prefHeightProperty(),leftBottom.heightProperty())
+                }, control.searchBlockCountProperty(), control.searchBlockIndexProperty(),
+                        control.searchingProperty(), control.searchErrorProperty(), searchField.textProperty()))
+                .bindProperty(rightTop.prefHeightProperty(), leftTop.heightProperty())
+                .bindProperty(rightBottom.prefHeightProperty(), leftBottom.heightProperty())
                 .bindBidirectional(searchField.textProperty(), control.searchTextProperty())
                 .bindBidirectional(searchSelect.selectedProperty(), control.searchSelectedProperty())
-                .bindBidirectional(control.searchCaseProperty(),searchCaseButton.selectedProperty())
-                .bindBidirectional(control.searchRegexProperty(),searchRegularExpressionButton.selectedProperty())
+                .bindBidirectional(wholeWord.selectedProperty(), control.wholeWordProperty())
+                .bindBidirectional(control.searchCaseProperty(), searchCaseButton.selectedProperty())
+                .bindBidirectional(control.searchRegexProperty(), searchRegularExpressionButton.selectedProperty())
                 .bindProperty(retractButton.rotateProperty(), control.retractProperty().map(r -> r ? 180 : -90))
                 .bindProperty(searchCleanButton.visibleProperty(), searchField.textProperty().isNotEmpty())
                 .bindProperty(replaceCleanButton.visibleProperty(), replaceField.textProperty().isNotEmpty())
@@ -181,7 +325,6 @@ public class BDSearchBoxSkin extends BDSkin<BDSearchBox> {
     }
 
 
-
     @Override
     public void initUI() {
         content = new HBox(retractContent = new StackPane(retractButton = new BDButton()), splitPane = new SplitPane());
@@ -206,8 +349,8 @@ public class BDSearchBoxSkin extends BDSkin<BDSearchBox> {
 
     private void initLeftPane() {
         leftPane = new VBox();
-        leftPane.setMinSize(Region.USE_COMPUTED_SIZE,Region.USE_COMPUTED_SIZE);
-        leftPane.setMaxSize(Region.USE_COMPUTED_SIZE,Region.USE_COMPUTED_SIZE);
+        leftPane.setMinSize(Region.USE_COMPUTED_SIZE, Region.USE_COMPUTED_SIZE);
+        leftPane.setMaxSize(Region.USE_COMPUTED_SIZE, Region.USE_COMPUTED_SIZE);
         leftPane.getStyleClass().add("left-pane");
         splitPane.getItems().add(leftPane);
         searchHistoryButton = new BDButton();
@@ -248,9 +391,9 @@ public class BDSearchBoxSkin extends BDSkin<BDSearchBox> {
         replaceNewLineButton.setTooltip(new Tooltip("新行  Ctrl+Shift+Enter"));
         replaceButton = new Button();
 
-        leftTop = new HBox( searchHistoryButton, searchField, searchCleanButton, searchNewLineButton, searchCaseButton, searchRegularExpressionButton);
+        leftTop = new HBox(searchHistoryButton, searchField, searchCleanButton, searchNewLineButton, searchCaseButton, searchRegularExpressionButton);
         leftTop.getStyleClass().add("top-pane");
-        leftBottom = new HBox( replaceHistoryButton, replaceField, replaceCleanButton, replaceNewLineButton);
+        leftBottom = new HBox(replaceHistoryButton, replaceField, replaceCleanButton, replaceNewLineButton);
         leftBottom.getStyleClass().add("bottom-pane");
         leftPane.getChildren().add(leftTop);
 
@@ -261,8 +404,8 @@ public class BDSearchBoxSkin extends BDSkin<BDSearchBox> {
 
     private void initRightPane() {
         rightPane = new VBox();
-        rightPane.setMinSize(Region.USE_COMPUTED_SIZE,Region.USE_COMPUTED_SIZE);
-        rightPane.setMaxSize(Region.USE_COMPUTED_SIZE,Region.USE_COMPUTED_SIZE);
+        rightPane.setMinSize(Region.USE_COMPUTED_SIZE, Region.USE_COMPUTED_SIZE);
+        rightPane.setMaxSize(Region.USE_COMPUTED_SIZE, Region.USE_COMPUTED_SIZE);
         rightPane.getStyleClass().add("right-pane");
         splitPane.getItems().add(rightPane);
         searchResultText = new Text();
@@ -281,10 +424,12 @@ public class BDSearchBoxSkin extends BDSkin<BDSearchBox> {
         searchFilterButton.setTooltip(new Tooltip("筛选搜索结果  Ctrl+Alt+F"));
         searchFilterButtonContextMenu = new ContextMenu();
         searchSelect = new CheckMenuItem("在所选内容中搜索");
-        searchFilterButtonContextMenu.getItems().add(searchSelect);
+        wholeWord = new CheckMenuItem("全字匹配  Alt+W");
+        searchFilterButtonContextMenu.getItems().addAll(searchSelect, wholeWord);
         searchMorButton = new BDButton();
         searchMorButton.setSelectable(false);
         searchMorButton.setDefaultGraphic(Util.getImageView(20, BDIcon.MORE_VERTICAL));
+        searchMorButton.setTooltip(new Tooltip("更多搜索操作"));
         searchCloseButton = new BDButton();
         searchCloseButton.setSelectable(false);
         searchCloseButton.getStyleClass().add("circle");
@@ -298,7 +443,7 @@ public class BDSearchBoxSkin extends BDSkin<BDSearchBox> {
         rightTop.setMinHeight(Region.USE_PREF_SIZE);
         rightTop.setMaxHeight(Region.USE_PREF_SIZE);
         rightTop.getStyleClass().add("top-pane");
-        rightBottom = new HBox( replaceButton, replaceAllButton);
+        rightBottom = new HBox(replaceButton, replaceAllButton);
         rightBottom.setMinHeight(Region.USE_PREF_SIZE);
         rightBottom.setMaxHeight(Region.USE_PREF_SIZE);
         rightBottom.getStyleClass().add("bottom-pane");

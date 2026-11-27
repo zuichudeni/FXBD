@@ -18,6 +18,11 @@ import java.util.List;
 import java.util.Map;
 
 public class BDAnalyseJava extends BDAnalyse<BlockEnumJava> {
+    /**
+     * 超大文件只做词法高亮，跳过 Java 语法树解析，避免编辑时长时间占用后台线程。
+     */
+    private static final int MAX_PARSE_LENGTH = 250_000;
+
     public BDAnalyseJava() {
         super();
     }
@@ -29,22 +34,38 @@ public class BDAnalyseJava extends BDAnalyse<BlockEnumJava> {
         CommonTokenStream tokens = new CommonTokenStream(lexer);
         tokens.fill();
 
+        // 词法 token 已覆盖关键字/字符串/注释/操作符；保留全部 token，
+        // 让 Identifier/AT 也能得到基础样式（原先用魔法数字 123/86 过滤，语义分支不可达）。
         List<Token<BlockEnumJava>> tokenList = tokens
                 .getTokens()
                 .stream()
-                .filter(token -> token.getType() != 123 && token.getType() != 86)
-                .map(token -> Token.transform(token, BlockEnumJava.fromValue(token.getType()), token.getText()))
+                .filter(token -> token.getType() != org.antlr.v4.runtime.Token.EOF
+                        && token.getType() != Java20Lexer.WS)
+                .map(token -> Token.transform(token, safeType(token.getType()), token.getText()))
                 .toList();
-        Java20Parser parser = new Java20Parser(tokens);
-        parser.removeErrorListeners();
-        ArrayList<Token<BlockEnumJava>> errorTokens = new ArrayList<>();
-        parser.addErrorListener(new Java20ErrorListener(errorTokens));
-        ParseTreeWalker walker = new ParseTreeWalker();
-        ArrayList<Token<BlockEnumJava>> rootTokens = new ArrayList<>();
-        BDJavaListener listener = new BDJavaListener(rootTokens);
-        walker.walk(listener, parser.start_());
-        rootTokens.addAll(tokenList);
-        rootTokens.addAll(errorTokens);
+
+        ArrayList<Token<BlockEnumJava>> rootTokens = new ArrayList<>(tokenList);
+        if (text.length() <= MAX_PARSE_LENGTH) {
+            Java20Parser parser = new Java20Parser(tokens);
+            parser.removeErrorListeners();
+            ArrayList<Token<BlockEnumJava>> errorTokens = new ArrayList<>();
+            parser.addErrorListener(new Java20ErrorListener(errorTokens));
+            ParseTreeWalker walker = new ParseTreeWalker();
+            ArrayList<Token<BlockEnumJava>> semanticTokens = new ArrayList<>();
+            BDJavaListener listener = new BDJavaListener(semanticTokens);
+            walker.walk(listener, parser.start_());
+            // 只追加语义 token（方法名/字段名/注解/错误），避免与词法 token 完全重复
+            for (Token<BlockEnumJava> token : semanticTokens) {
+                BlockEnumJava type = token.type();
+                if (type == BlockEnumJava.METHOD_NAME
+                        || type == BlockEnumJava.FIELD_NAME
+                        || type == BlockEnumJava.AT
+                        || type == BlockEnumJava.ERROR) {
+                    rootTokens.add(token);
+                }
+            }
+            rootTokens.addAll(errorTokens);
+        }
 
         Map<Integer, BDToken<BlockEnumJava>> map = new HashMap<>();
         rootTokens.forEach(token -> {
@@ -63,6 +84,15 @@ public class BDAnalyseJava extends BDAnalyse<BlockEnumJava> {
                 .values()
                 .stream()
                 .toList();
+    }
+
+    private static BlockEnumJava safeType(int tokenType) {
+        try {
+            return BlockEnumJava.fromValue(tokenType);
+        } catch (IllegalArgumentException e) {
+            // 语法文件升级后可能出现枚举未覆盖的新 token 类型，降级为 UNDEFINED，避免整篇高亮失败
+            return BlockEnumJava.UNDEFINED;
+        }
     }
 
     @Override

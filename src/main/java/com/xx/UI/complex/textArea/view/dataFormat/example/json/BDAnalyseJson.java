@@ -3,8 +3,6 @@ package com.xx.UI.complex.textArea.view.dataFormat.example.json;
 import com.xx.UI.complex.textArea.view.dataFormat.analyse.BDAnalyse;
 import com.xx.UI.complex.textArea.view.dataFormat.analyse.BDToken;
 import com.xx.UI.complex.textArea.view.dataFormat.analyse.Token;
-import com.xx.UI.complex.textArea.view.dataFormat.example.java.BDJavaListener;
-import com.xx.UI.complex.textArea.view.dataFormat.example.java.parser.Java20ErrorListener;
 import com.xx.UI.complex.textArea.view.dataFormat.example.json.imp.BlockEnumJson;
 import com.xx.antlr.Json.lexer.JSONLexer;
 import com.xx.antlr.Json.parser.JSONParser;
@@ -30,6 +28,7 @@ public class BDAnalyseJson extends BDAnalyse<BlockEnumJson> {
         List<Token<BlockEnumJson>> list = tokens
                 .getTokens()
                 .stream()
+                .filter(token -> token.getType() != JSONLexer.WS)
                 .map(token -> Token.transform(token, BlockEnumJson.fromValue(token.getType()), token.getText()))
                 .filter(token -> token.type() != null)
                 .toList();
@@ -40,7 +39,7 @@ public class BDAnalyseJson extends BDAnalyse<BlockEnumJson> {
         ArrayList<Token<BlockEnumJson>> rootTokens = new ArrayList<>();
         BDJsonListener listener = new BDJsonListener(rootTokens);
         walker.walk(listener, parser.json());
-        rootTokens.addAll(0,list);
+        rootTokens.addAll(0, list);
 
         Map<Integer, BDToken<BlockEnumJson>> map = new HashMap<>();
         rootTokens.forEach(token -> {

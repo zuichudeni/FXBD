@@ -1,6 +1,5 @@
 package com.xx.UI.complex.textArea.content.segment;
 
-import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -13,12 +12,17 @@ public final class TextSegment extends Segment<StringBuilder> {
     }
 
     @Override
-    protected void replace(int start, int end, String text, List<Segment<? >> segments) {
+    public int getLength() {
+        return var.length();
+    }
+
+    @Override
+    protected void replace(int start, int end, String text, List<Segment<?>> segments) {
         var.replace(start, end, text);
     }
 
     @Override
-    protected void insertSegment(int index, Segment<? > newSegment, List<Segment<? >> segments) {
+    protected void insertSegment(int index, Segment<?> newSegment, List<Segment<?>> segments) {
         String left = var.substring(0, index);
         String right = var.substring(index);
         int i = segments.indexOf(this);
@@ -26,9 +30,11 @@ public final class TextSegment extends Segment<StringBuilder> {
         segments.add(newSegment);
         segments.add(i + 2, new TextSegment(right));
     }
-    public void insert(int index,String s){
-        var.insert(index,s);
+
+    public void insert(int index, String s) {
+        var.insert(index, s);
     }
+
     @Override
     public TextSegment getSegment(int start, int end) {
         if (start < 0 || end > var.length() || start > end) {

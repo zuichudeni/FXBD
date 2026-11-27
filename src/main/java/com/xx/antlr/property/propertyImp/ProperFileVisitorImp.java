@@ -7,13 +7,13 @@ import org.antlr.v4.misc.OrderedHashMap;
 import java.util.Map;
 
 public class ProperFileVisitorImp extends PropertyFileBaseVisitor<Void> {
-    Map<String,String> props = new OrderedHashMap<>();
+    Map<String, String> props = new OrderedHashMap<>();
 
     @Override
     public Void visitProp(PropertyFileParser.PropContext ctx) {
         String id = ctx.ID().getText();
         String value = ctx.STRING().getText();
-        props.put(id,value);
+        props.put(id, value);
         return null;
     }
 

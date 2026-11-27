@@ -2,7 +2,7 @@ package com.xx.UI.complex.textArea.view.dataFormat.example.regex;
 
 import com.xx.UI.complex.textArea.view.dataFormat.analyse.Analyse;
 
-public enum BlockEnumRegula implements Analyse.BDTextEnum<BlockEnumRegula>  {
+public enum BlockEnumRegula implements Analyse.BDTextEnum<BlockEnumRegula> {
     UNDEFINED(-2),         // 未定义类型
     STRING(0),             // 字符串
     COMMENT(1),            // 单行注释
@@ -53,10 +53,6 @@ public enum BlockEnumRegula implements Analyse.BDTextEnum<BlockEnumRegula>  {
         this.value = value;
     }
 
-    public int getValue() {
-        return value;
-    }
-
     /**
      * 根据整数值查找对应的枚举常量
      */
@@ -79,6 +75,10 @@ public enum BlockEnumRegula implements Analyse.BDTextEnum<BlockEnumRegula>  {
             }
         }
         throw new IllegalArgumentException("无效的Token类型名称: " + name);
+    }
+
+    public int getValue() {
+        return value;
     }
 
     @Override

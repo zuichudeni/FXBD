@@ -1,5 +1,6 @@
 // Generated from F:/project/java/FXBD/src/main/java/com/xx/CSV/CSV.g4 by ANTLR 4.13.2
 package com.xx.antlr.CSV.parser;
+
 import org.antlr.v4.runtime.tree.ParseTreeListener;
 
 /**
@@ -7,80 +8,107 @@ import org.antlr.v4.runtime.tree.ParseTreeListener;
  * {@link CSVParser}.
  */
 public interface CSVListener extends ParseTreeListener {
-	/**
-	 * Enter a parse tree produced by {@link CSVParser#props}.
-	 * @param ctx the parse tree
-	 */
-	void enterProps(CSVParser.PropsContext ctx);
-	/**
-	 * Exit a parse tree produced by {@link CSVParser#props}.
-	 * @param ctx the parse tree
-	 */
-	void exitProps(CSVParser.PropsContext ctx);
-	/**
-	 * Enter a parse tree produced by {@link CSVParser#file}.
-	 * @param ctx the parse tree
-	 */
-	void enterFile(CSVParser.FileContext ctx);
-	/**
-	 * Exit a parse tree produced by {@link CSVParser#file}.
-	 * @param ctx the parse tree
-	 */
-	void exitFile(CSVParser.FileContext ctx);
-	/**
-	 * Enter a parse tree produced by {@link CSVParser#hdr}.
-	 * @param ctx the parse tree
-	 */
-	void enterHdr(CSVParser.HdrContext ctx);
-	/**
-	 * Exit a parse tree produced by {@link CSVParser#hdr}.
-	 * @param ctx the parse tree
-	 */
-	void exitHdr(CSVParser.HdrContext ctx);
-	/**
-	 * Enter a parse tree produced by {@link CSVParser#row}.
-	 * @param ctx the parse tree
-	 */
-	void enterRow(CSVParser.RowContext ctx);
-	/**
-	 * Exit a parse tree produced by {@link CSVParser#row}.
-	 * @param ctx the parse tree
-	 */
-	void exitRow(CSVParser.RowContext ctx);
-	/**
-	 * Enter a parse tree produced by the {@code text}
-	 * labeled alternative in {@link CSVParser#field}.
-	 * @param ctx the parse tree
-	 */
-	void enterText(CSVParser.TextContext ctx);
-	/**
-	 * Exit a parse tree produced by the {@code text}
-	 * labeled alternative in {@link CSVParser#field}.
-	 * @param ctx the parse tree
-	 */
-	void exitText(CSVParser.TextContext ctx);
-	/**
-	 * Enter a parse tree produced by the {@code string}
-	 * labeled alternative in {@link CSVParser#field}.
-	 * @param ctx the parse tree
-	 */
-	void enterString(CSVParser.StringContext ctx);
-	/**
-	 * Exit a parse tree produced by the {@code string}
-	 * labeled alternative in {@link CSVParser#field}.
-	 * @param ctx the parse tree
-	 */
-	void exitString(CSVParser.StringContext ctx);
-	/**
-	 * Enter a parse tree produced by the {@code empty}
-	 * labeled alternative in {@link CSVParser#field}.
-	 * @param ctx the parse tree
-	 */
-	void enterEmpty(CSVParser.EmptyContext ctx);
-	/**
-	 * Exit a parse tree produced by the {@code empty}
-	 * labeled alternative in {@link CSVParser#field}.
-	 * @param ctx the parse tree
-	 */
-	void exitEmpty(CSVParser.EmptyContext ctx);
+    /**
+     * Enter a parse tree produced by {@link CSVParser#props}.
+     *
+     * @param ctx the parse tree
+     */
+    void enterProps(CSVParser.PropsContext ctx);
+
+    /**
+     * Exit a parse tree produced by {@link CSVParser#props}.
+     *
+     * @param ctx the parse tree
+     */
+    void exitProps(CSVParser.PropsContext ctx);
+
+    /**
+     * Enter a parse tree produced by {@link CSVParser#file}.
+     *
+     * @param ctx the parse tree
+     */
+    void enterFile(CSVParser.FileContext ctx);
+
+    /**
+     * Exit a parse tree produced by {@link CSVParser#file}.
+     *
+     * @param ctx the parse tree
+     */
+    void exitFile(CSVParser.FileContext ctx);
+
+    /**
+     * Enter a parse tree produced by {@link CSVParser#hdr}.
+     *
+     * @param ctx the parse tree
+     */
+    void enterHdr(CSVParser.HdrContext ctx);
+
+    /**
+     * Exit a parse tree produced by {@link CSVParser#hdr}.
+     *
+     * @param ctx the parse tree
+     */
+    void exitHdr(CSVParser.HdrContext ctx);
+
+    /**
+     * Enter a parse tree produced by {@link CSVParser#row}.
+     *
+     * @param ctx the parse tree
+     */
+    void enterRow(CSVParser.RowContext ctx);
+
+    /**
+     * Exit a parse tree produced by {@link CSVParser#row}.
+     *
+     * @param ctx the parse tree
+     */
+    void exitRow(CSVParser.RowContext ctx);
+
+    /**
+     * Enter a parse tree produced by the {@code text}
+     * labeled alternative in {@link CSVParser#field}.
+     *
+     * @param ctx the parse tree
+     */
+    void enterText(CSVParser.TextContext ctx);
+
+    /**
+     * Exit a parse tree produced by the {@code text}
+     * labeled alternative in {@link CSVParser#field}.
+     *
+     * @param ctx the parse tree
+     */
+    void exitText(CSVParser.TextContext ctx);
+
+    /**
+     * Enter a parse tree produced by the {@code string}
+     * labeled alternative in {@link CSVParser#field}.
+     *
+     * @param ctx the parse tree
+     */
+    void enterString(CSVParser.StringContext ctx);
+
+    /**
+     * Exit a parse tree produced by the {@code string}
+     * labeled alternative in {@link CSVParser#field}.
+     *
+     * @param ctx the parse tree
+     */
+    void exitString(CSVParser.StringContext ctx);
+
+    /**
+     * Enter a parse tree produced by the {@code empty}
+     * labeled alternative in {@link CSVParser#field}.
+     *
+     * @param ctx the parse tree
+     */
+    void enterEmpty(CSVParser.EmptyContext ctx);
+
+    /**
+     * Exit a parse tree produced by the {@code empty}
+     * labeled alternative in {@link CSVParser#field}.
+     *
+     * @param ctx the parse tree
+     */
+    void exitEmpty(CSVParser.EmptyContext ctx);
 }

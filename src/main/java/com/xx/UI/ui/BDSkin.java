@@ -6,6 +6,7 @@ import javafx.scene.control.SkinBase;
 public abstract class BDSkin<T extends BDControl> extends SkinBase<T> implements BDUI {
     protected final BDMapping mapping;
     protected final T control;
+
     protected BDSkin(T t) {
         super(t);
         this.control = t;

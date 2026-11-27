@@ -6,8 +6,7 @@ import com.xx.UI.complex.BDTabPane.BDTabPane;
 import com.xx.UI.complex.textArea.content.segment.NodeSegment;
 import com.xx.UI.complex.textArea.view.BDTextArea;
 import com.xx.UI.complex.textArea.view.BDTextAreaSearch;
-import com.xx.UI.complex.textArea.view.dataFormat.example.java.BDJavaTextInitFactory;
-import com.xx.UI.complex.textArea.view.dataFormat.example.regex.BDRegulaInitFactory;
+import com.xx.UI.complex.textArea.view.dataFormat.filetype.BDTextFileType;
 import com.xx.UI.ui.BDIcon;
 import com.xx.UI.util.Util;
 import javafx.application.Application;
@@ -26,8 +25,8 @@ public class BDTextAreaDemo extends Application {
         stage.setTitle("BDTextArea Demo");
         BDTabItem root = new BDTabItem();
 
-//        普通 BDTextArea
-        BDTab BDTextAreaTab = new BDTab("BDTextArea", initTextArea(), Util.getImageView(20, BDIcon.JAVA));
+//        普通 BDTextArea（同样包装搜索面板，右键查找/替换可用）
+        BDTab BDTextAreaTab = new BDTab("BDTextArea", new BDTextAreaSearch(initTextArea()), Util.getImageView(20, BDIcon.JAVA));
         root.addTab(BDTextAreaTab);
         BDTabPane tabPane = new BDTabPane(root);
 
@@ -66,11 +65,10 @@ public class BDTextAreaDemo extends Application {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-//        设置 TextInitFactory, 用于解析文本并渲染。
-//        ANTLR4规则渲染。
-        area.setTextInitFactory(new BDJavaTextInitFactory(area));
-        //        正则表达式 规则渲染
-//        area.setTextInitFactory(new BDRegulaInitFactory(area));
+//        设置文件类型（内部使用 ANTLR Java 高亮工厂）
+        area.setFileType(BDTextFileType.JAVA);
+        // 演示书签
+        area.addBookmark(0);
         return area;
     }
 }

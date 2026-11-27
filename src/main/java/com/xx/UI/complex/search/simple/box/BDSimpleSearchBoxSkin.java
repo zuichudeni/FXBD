@@ -11,7 +11,9 @@ import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
 import javafx.geometry.Orientation;
 import javafx.geometry.Side;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
@@ -41,6 +43,8 @@ public class BDSimpleSearchBoxSkin extends BDSkin<BDSimpleSearchBox<?>> {
     private BDButton searchCloseButton;
     private HBox leftTop;
     private HBox rightTop;
+    private CheckMenuItem caseItem;
+    private CheckMenuItem regexItem;
 
     public BDSimpleSearchBoxSkin(BDSimpleSearchBox bdSimpleSearchBox) {
         search = new BDScheduler(bdSimpleSearchBox::search, 500);
@@ -74,9 +78,13 @@ public class BDSimpleSearchBoxSkin extends BDSkin<BDSimpleSearchBox<?>> {
         searchFilterButton.setDefaultGraphic(Util.getImageView(20, BDIcon.FILTER));
         searchFilterButton.setTooltip(new Tooltip("筛选搜索结果  Ctrl+Alt+F"));
         searchFilterButtonContextMenu = new ContextMenu();
+        caseItem = new CheckMenuItem("区分大小写  Alt+C");
+        regexItem = new CheckMenuItem("正则表达式  Alt+X");
+        searchFilterButtonContextMenu.getItems().addAll(caseItem, regexItem);
         searchMorButton = getBdButton();
         searchMorButton.setSelectable(false);
         searchMorButton.setDefaultGraphic(Util.getImageView(20, BDIcon.MORE_VERTICAL));
+        searchMorButton.setTooltip(new Tooltip("搜索选项"));
         searchCloseButton = getBdButton();
         searchCloseButton.setSelectable(false);
         searchCloseButton.getStyleClass().add("circle");
@@ -110,6 +118,10 @@ public class BDSimpleSearchBoxSkin extends BDSkin<BDSimpleSearchBox<?>> {
 
     @Override
     public void initProperty() {
+        mapping.addBDScheduler(search);
+        if (searchFilterButtonContextMenu != null) {
+            mapping.addDisposeEvent(searchFilterButtonContextMenu::hide);
+        }
         mapping.binding(searchResultText.textProperty(), Bindings.createStringBinding(() -> {
                     boolean b = searchField.getText() != null
                             && !searchField.getText().isEmpty()
@@ -122,6 +134,8 @@ public class BDSimpleSearchBoxSkin extends BDSkin<BDSimpleSearchBox<?>> {
                 .bindProperty(searchCleanButton.visibleProperty(), searchField.textProperty().isNotEmpty())
                 .bindBidirectional(control.searchRegexProperty(), searchRegularExpressionButton.selectedProperty())
                 .bindBidirectional(control.searchCaseProperty(), searchCaseButton.selectedProperty())
+                .bindBidirectional(caseItem.selectedProperty(), control.searchCaseProperty())
+                .bindBidirectional(regexItem.selectedProperty(), control.searchRegexProperty())
                 .addListener(() -> {
                     if (control.show.get()) {
                         Platform.runLater(() -> searchField.requestFocus());
@@ -147,15 +161,44 @@ public class BDSimpleSearchBoxSkin extends BDSkin<BDSimpleSearchBox<?>> {
         return bdButton;
     }
 
+    private void showSearchHistory() {
+        ContextMenu menu = new ContextMenu();
+        if (control.getSearchHistory().isEmpty()) {
+            MenuItem empty = new MenuItem("暂无历史");
+            empty.setDisable(true);
+            menu.getItems().add(empty);
+        } else {
+            for (String text : control.getSearchHistory()) {
+                MenuItem item = new MenuItem(text);
+                item.setOnAction(_ -> {
+                    searchField.setText(text);
+                    searchField.positionCaret(text.length());
+                    searchField.requestFocus();
+                });
+                menu.getItems().add(item);
+            }
+            menu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
+            MenuItem clear = new MenuItem("清空历史");
+            clear.setOnAction(_ -> control.clearSearchHistory());
+            menu.getItems().add(clear);
+        }
+        menu.show(searchHistoryButton, Side.BOTTOM, 0, 0);
+    }
+
     @Override
     public void initEvent() {
         KeyCombination caseKey = KeyCombination.keyCombination("Alt+C");
         KeyCombination regularExpression = KeyCombination.keyCombination("Alt+X");
+        KeyCombination historyKey = KeyCombination.keyCombination("Alt+Down");
         mapping
                 .addEventHandler(searchPreviousButton, ActionEvent.ACTION, _ -> control.previousSearchBlock())
                 .addEventHandler(searchNextButton, ActionEvent.ACTION, _ -> control.nextSearchBlock())
+                .addEventHandler(searchHistoryButton, ActionEvent.ACTION, _ -> showSearchHistory())
                 .addEventHandler(searchFilterButton, ActionEvent.ACTION, _ -> {
                     searchFilterButtonContextMenu.show(searchFilterButton, Side.BOTTOM, 0, 0);
+                })
+                .addEventHandler(searchMorButton, ActionEvent.ACTION, _ -> {
+                    searchFilterButtonContextMenu.show(searchMorButton, Side.BOTTOM, 0, 0);
                 })
                 .addEventHandler(searchCloseButton, ActionEvent.ACTION, _ -> control.show.set(false))
                 .addEventFilter(control, KeyEvent.KEY_PRESSED, event -> {
@@ -171,7 +214,16 @@ public class BDSimpleSearchBoxSkin extends BDSkin<BDSimpleSearchBox<?>> {
                 .addEventHandler(searchCaseButton, ActionEvent.ACTION, _ -> searchField.requestFocus())
                 .addEventHandler(searchRegularExpressionButton, ActionEvent.ACTION, _ -> searchField.requestFocus())
                 .addEventHandler(searchField, KeyEvent.KEY_PRESSED, e -> {
-                    if (e.getCode().equals(KeyCode.ENTER)) control.nextSearchBlock();
+                    if (historyKey.match(e)) {
+                        e.consume();
+                        showSearchHistory();
+                        return;
+                    }
+                    if (e.getCode().equals(KeyCode.ENTER)) {
+                        e.consume();
+                        if (e.isShiftDown()) control.previousSearchBlock();
+                        else control.nextSearchBlock();
+                    }
                 });
     }
 }

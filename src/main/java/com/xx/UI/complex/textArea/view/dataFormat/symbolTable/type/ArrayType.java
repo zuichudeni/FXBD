@@ -10,7 +10,8 @@ public class ArrayType implements Type {
         this.dimensions = dimensions;
     }
 
-    @Override public String getName() {
+    @Override
+    public String getName() {
         return componentType.getName() + "[]".repeat(dimensions);
     }
 

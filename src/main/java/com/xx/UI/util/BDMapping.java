@@ -13,9 +13,12 @@ import javafx.event.EventTarget;
 import javafx.event.EventType;
 
 import java.util.*;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 @SuppressWarnings("unchecked")
 public class BDMapping {
+    private static final Logger LOGGER = Logger.getLogger(BDMapping.class.getName());
     /**
      * 存储需要的数据
      */
@@ -1000,23 +1003,44 @@ public class BDMapping {
 
     public void dispose() {
         children.applyIfNotNone(children -> {
-            children.forEach(BDMapping::dispose);
+            for (BDMapping child : children) {
+                try {
+                    child.dispose();
+                } catch (RuntimeException e) {
+                    LOGGER.log(Level.WARNING, "释放子 BDMapping 失败", e);
+                }
+            }
             children.clear();
         });
-        disposeBindPropertyList().
-                disposeBindingList().
-                disposeChangeListeners().
-                disposeListChangeListeners().
-                disposeSetChangeListeners().
-                disposeMapChangeListeners().
-                disposeEventHandlers().
-                disposeEventFilters()
-                .disposeBDScheduler().
-                disposeEvent.applyIfNotNone(event -> {
-                    event.forEach(Runnable::run);
-                    event.clear();
-                });
+        // 每一项独立清理：某一个监听器/绑定抛异常不能阻断其余资源释放
+        safeDispose(this::disposeBindPropertyList, "属性绑定");
+        safeDispose(this::disposeBindingList, "Binding");
+        safeDispose(this::disposeChangeListeners, "ChangeListener");
+        safeDispose(this::disposeListChangeListeners, "ListChangeListener");
+        safeDispose(this::disposeSetChangeListeners, "SetChangeListener");
+        safeDispose(this::disposeMapChangeListeners, "MapChangeListener");
+        safeDispose(this::disposeEventHandlers, "EventHandler");
+        safeDispose(this::disposeEventFilters, "EventFilter");
+        safeDispose(this::disposeBDScheduler, "BDScheduler");
+        disposeEvent.applyIfNotNone(event -> {
+            for (Runnable runnable : event) {
+                try {
+                    runnable.run();
+                } catch (RuntimeException e) {
+                    LOGGER.log(Level.WARNING, "释放回调执行失败", e);
+                }
+            }
+            event.clear();
+        });
         data.applyIfNotNone(Map::clear);
+    }
+
+    private static void safeDispose(Runnable action, String name) {
+        try {
+            action.run();
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, "释放" + name + "失败", e);
+        }
     }
 
     public Map<Object, Object> getDatas() {
@@ -1106,7 +1130,7 @@ public class BDMapping {
          */
         public void bindProperty(Property<T> property) {
             Objects.requireNonNull(property, "绑定属性不能为null");
-            if (property.isBound()) throw new IllegalArgumentException( property + "属性已绑定");
+            if (property.isBound()) throw new IllegalArgumentException(property + "属性已绑定");
             property.bind(bindingValue);
             bindValues.add(property);
         }

@@ -5,7 +5,8 @@ import com.xx.UI.complex.textArea.view.dataFormat.symbolTable.symbol.ClassSymbol
 import com.xx.UI.complex.textArea.view.dataFormat.symbolTable.symbol.Symbol;
 import com.xx.UI.complex.textArea.view.dataFormat.symbolTable.type.PrimitiveType;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
 
 public class GlobalScope extends BaseScope {
     private final Map<String, ClassSymbol> classes = new HashMap<>();
@@ -19,7 +20,7 @@ public class GlobalScope extends BaseScope {
 
     private void definePrimitiveTypes() {
         String[] primitives = {"int", "byte", "short", "long", "float",
-                              "double", "char", "boolean", "void"};
+                "double", "char", "boolean", "void"};
         for (String type : primitives) {
             PrimitiveType pt = new PrimitiveType(type);
             ClassSymbol cs = new ClassSymbol(type, pt, this);

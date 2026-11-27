@@ -7,16 +7,30 @@ import com.xx.UI.complex.textArea.content.segment.Segment;
 import com.xx.UI.complex.textArea.content.segment.TextSegment;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.stream.Collectors;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class BDTextAreaContent implements Serializable, Content {
-    public static Long CHANGED__INTERVALS_TIME = 2000L;
+    private static final Logger LOGGER = Logger.getLogger(BDTextAreaContent.class.getName());
+
+    /** 连续编辑合并为一次历史记录的默认时间窗口（毫秒）。 */
+    public static final long DEFAULT_CHANGED_INTERVAL_MILLIS = 2000L;
+
+    /**
+     * @deprecated 命名不规范，请使用 {@link #DEFAULT_CHANGED_INTERVAL_MILLIS}；
+     * 保留可变字段以兼容旧代码自定义窗口。
+     */
+    @Deprecated(since = "1.0", forRemoval = false)
+    public static Long CHANGED__INTERVALS_TIME = DEFAULT_CHANGED_INTERVAL_MILLIS;
     private final transient List<Paragraph> paragraphs = new ArrayList<>();
     private final transient HistoryMemos historyMemos = new HistoryMemos(); // 历史记录
     private final StringBuilder fullContent = new StringBuilder(); // 缓存整个文本内容
@@ -24,10 +38,17 @@ public class BDTextAreaContent implements Serializable, Content {
     private final transient List<Runnable> changeRunnable = new CopyOnWriteArrayList<>();// 如果发生变更就调用。
     private final transient List<CaretChangeListener> caretChangeListeners = new CopyOnWriteArrayList<>(); // 新增光标监听器列表
     private final transient List<SelectRangeChangeListener> selectRangeChangeListeners = new CopyOnWriteArrayList<>(); // 新增光标监听器列表
-    private Point  caretPosition = new Point(0, 0); // 光标位置
+    private Point caretPosition = new Point(0, 0); // 光标位置
     //    选中区域
     private Point start = null; // 开始位置
     private Point end = null; // 结束位置
+    /**
+     * 每个段落首字符的全局偏移（长度 paragraphs.size() + 1，最后一项等于全文长度）。
+     * 通过惰性重建 + 二分查找，避免每次编辑都线性扫描全部段落。
+     */
+    private transient int[] paragraphStarts;
+    private transient boolean paragraphStartsDirty = true;
+    private transient String cachedText;
 
 
     public BDTextAreaContent() {
@@ -54,26 +75,39 @@ public class BDTextAreaContent implements Serializable, Content {
             );
         }
         if (start == end) return "";
-        return toString().substring(start, end);
+        // 直接使用 StringBuilder.substring，避免先把整篇文档 toString()
+        return fullContent.substring(start, end);
     }
 
+    /**
+     * 返回当前选区文本。相比逐段拼接，这里直接把选区换算成全局偏移后做一次 substring，
+     * 复杂度 O(选区长度)，不会复制整篇文档。
+     */
     public String getSelectedText() {
         if (start == null || end == null) return "";
-        StringBuilder sb = new StringBuilder();
-        for (int i = start.paragraph; i <= end.paragraph; i++) {
-            Paragraph paragraph = paragraphs.get(i);
-            if (i == start.paragraph) {
-                sb.append(paragraph.getText(start.offset, paragraph.getLength()));
-                if (start.paragraph != end.paragraph) sb.append('\n');
-                else sb.delete(end.offset - start.offset, sb.length());
-            } else if (i == end.paragraph) {
-                sb.append(paragraph.getText(0, end.offset));
-            } else {
-                sb.append(paragraph.toString());
-                sb.append('\n');
-            }
+        int startIndex = getGlobalPosition(start);
+        int endIndex = getGlobalPosition(end);
+        if (startIndex > endIndex) {
+            int temp = startIndex;
+            startIndex = endIndex;
+            endIndex = temp;
         }
-        return sb.toString();
+        if (startIndex == endIndex) return "";
+        return fullContent.substring(startIndex, endIndex);
+    }
+
+    /**
+     * 返回整篇文档的纯文本。
+     */
+    public String getText() {
+        return toString();
+    }
+
+    /**
+     * 文档当前包含的段落列表（只读视图）。
+     */
+    public List<Paragraph> getParagraphs() {
+        return Collections.unmodifiableList(paragraphs);
     }
 
     @Override
@@ -168,6 +202,7 @@ public class BDTextAreaContent implements Serializable, Content {
             endOffset = lines.getLast().length();
         }
         fullContent.insert(index, text);
+        invalidateIndex();
         setCaretPosition(new Point(endParaIndex, endOffset));
         clearSelectRange();
         if (fireEvent && !changeRunnable.isEmpty()) fireChangeRunnable();
@@ -181,11 +216,11 @@ public class BDTextAreaContent implements Serializable, Content {
     }
 
     @Override
-    public <T > void insert(int index, NodeSegment<T> segment, boolean fireEvent) {
+    public <T> void insert(int index, NodeSegment<T> segment, boolean fireEvent) {
         historyMemos.execute(new InsertCommand(index, segment, fireEvent, this));
     }
 
-    public <T > void insert(Point caretPoint, NodeSegment<T> segment, boolean fireEvent) {
+    public <T> void insert(Point caretPoint, NodeSegment<T> segment, boolean fireEvent) {
         // 验证输入点有效性
         if (caretPoint == null) {
             throw new IllegalArgumentException("Caret point cannot be null");
@@ -197,8 +232,6 @@ public class BDTextAreaContent implements Serializable, Content {
         }
         Paragraph targetPara = paragraphs.get(caretPoint.paragraph);
         if (caretPoint.offset < 0 || caretPoint.offset > targetPara.getLength()) {
-            System.out.println(caretPoint.offset);
-            System.out.println(targetPara.getLength());
             throw new IndexOutOfBoundsException(
                     String.format("Invalid offset %d in paragraph %d", caretPoint.offset, caretPoint.paragraph)
             );
@@ -211,7 +244,7 @@ public class BDTextAreaContent implements Serializable, Content {
         insert(globalIndex, segment, fireEvent);
     }
 
-    <T > void insertAction(int index, NodeSegment<T> segment, boolean fireEvent) {
+    <T> void insertAction(int index, NodeSegment<T> segment, boolean fireEvent) {
         Objects.requireNonNull(segment, "Segment cannot be null");
         if (index < 0 || index > length()) throw new IndexOutOfBoundsException("Index out of bounds");
 
@@ -221,6 +254,7 @@ public class BDTextAreaContent implements Serializable, Content {
 
         int endOffset = position.offset + segment.getLength();
         fullContent.insert(index, segment.getInfo());
+        invalidateIndex();
         setCaretPosition(new Point(position.paragraph, endOffset));
         clearSelectRange();
         if (fireEvent && !changeRunnable.isEmpty()) fireChangeRunnable();
@@ -239,6 +273,7 @@ public class BDTextAreaContent implements Serializable, Content {
                     String.format("Invalid delete Range [%d, %d] in content of length %d", start, end, length())
             );
         }
+        if (start == end) return;
         historyMemos.execute(new DeleteCommand(start, end, getCaretPosition(), notify, this));
     }
 
@@ -307,6 +342,7 @@ public class BDTextAreaContent implements Serializable, Content {
         }
         ensureAtLeastOneParagraph();
         fullContent.delete(start, end);
+        invalidateIndex();
         setCaretPosition(new Point(startParaIndex, startOffset));
         clearSelectRange();
         if (notify && !changeRunnable.isEmpty()) fireChangeRunnable();
@@ -319,11 +355,13 @@ public class BDTextAreaContent implements Serializable, Content {
     }
 
     @Override
-    public <T > void replace(int start, int end, NodeSegment<T> segment, boolean fireEvent) {
-        replaceAction(start, end, segment, fireEvent);
+    public <T> void replace(int start, int end, NodeSegment<T> segment, boolean fireEvent) {
+        Objects.requireNonNull(segment, "Segment cannot be null");
+        if (start < 0 || end > length() || start > end) throw new IndexOutOfBoundsException("Invalid Range");
+        historyMemos.execute(new ReplaceCommand(start, end, segment, fireEvent, this));
     }
 
-    public <T > void replace(Point startPoint, Point endPoint, NodeSegment<T> segment, boolean fireEvent) {
+    public <T> void replace(Point startPoint, Point endPoint, NodeSegment<T> segment, boolean fireEvent) {
         // 验证输入点有效性
         if (startPoint == null || endPoint == null) {
             throw new IllegalArgumentException("Start and end points cannot be null");
@@ -348,26 +386,28 @@ public class BDTextAreaContent implements Serializable, Content {
         replace(startIndex, endIndex, segment, fireEvent);
     }
 
-    <T > void replaceAction(int start, int end, NodeSegment<T> segment, boolean fireEvent) {
+    /**
+     * 执行节点替换的原子操作。不记录历史，由 {@link ReplaceCommand} 调用。
+     *
+     * @return 被替换掉的旧段落副本（用于撤销）
+     */
+    <T> List<Paragraph> replaceAction(int start, int end, NodeSegment<T> segment, boolean fireEvent) {
         Objects.requireNonNull(segment, "Segment cannot be null");
         if (start < 0 || end > length() || start > end) throw new IndexOutOfBoundsException("Invalid Range");
-        List<Paragraph> deleteParagraph = null;
-        if (fireEvent && !listeners.isEmpty()) {
-            Point startLoc = locatePosition(start);
-            Point endLoc = locatePosition(end);
-            deleteParagraph = getParagraphs(startLoc.paragraph, endLoc.paragraph, startLoc.offset, endLoc.offset);
-        }
-        delete(start, end, false);
-        insert(start, segment, false);
+        Point startLoc = locatePosition(start);
+        // 先删除再插入，整个过程只触发一次 REPLACE 事件
+        List<Paragraph> deleted = deleteAction(start, end, false);
+        insertAction(start, segment, false);
         clearSelectRange();
+        Point newEnd = getCaretPosition();
         if (fireEvent && !changeRunnable.isEmpty()) fireChangeRunnable();
         if (fireEvent && !listeners.isEmpty()) {
-            Point position = locatePosition(start);
             fireContentChangeEvent(ContentChangeEvent.ChangeType.REPLACE,
-                    position.paragraph, position.paragraph,
-                    deleteParagraph,
-                    position.offset, position.offset + segment.getLength());
+                    startLoc.paragraph, newEnd.paragraph,
+                    segment, deleted,
+                    startLoc.offset, newEnd.offset);
         }
+        return deleted;
     }
 
     @Override
@@ -375,9 +415,15 @@ public class BDTextAreaContent implements Serializable, Content {
         Objects.requireNonNull(text, "Text cannot be null");
         if (start < 0 || end > length() || start > end) throw new IndexOutOfBoundsException("Invalid Range");
         text = Content.filterInput(text, false, false);
-        replaceAction(start, end, text, fireEvent);
+        if (text.isEmpty()) {
+            // 纯删除也走历史记录，避免 replace(..., "") 静默失效
+            delete(start, end, fireEvent);
+            return;
+        }
+        historyMemos.execute(new ReplaceCommand(start, end, text, fireEvent, this));
     }
-    public void replace(Point start, Point end, String text, boolean fireEvent){
+
+    public void replace(Point start, Point end, String text, boolean fireEvent) {
         Objects.requireNonNull(text, "Text cannot be null");
         if (start == null || end == null) {
             throw new IllegalArgumentException("Start and end points cannot be null");
@@ -402,26 +448,37 @@ public class BDTextAreaContent implements Serializable, Content {
         replace(startIndex, endIndex, text, fireEvent);
     }
 
-    void replaceAction(int start, int end, String text, boolean fireEvent) {
-        List<Paragraph> deleteParagraph = null;
-        if (fireEvent && !listeners.isEmpty()) {
-            Point startLoc = locatePosition(start);
-            Point endLoc = locatePosition(end);
-            deleteParagraph = getParagraphs(startLoc.paragraph, endLoc.paragraph, startLoc.offset, endLoc.offset);
+    /**
+     * 执行文本替换的原子操作。不记录历史，由 {@link ReplaceCommand} 调用。
+     *
+     * @return 被替换掉的旧段落副本（用于撤销）
+     */
+    List<Paragraph> replaceAction(int start, int end, String text, boolean fireEvent) {
+        Objects.requireNonNull(text, "Text cannot be null");
+        if (start < 0 || end > length() || start > end) throw new IndexOutOfBoundsException("Invalid Range");
+        Point startLoc = locatePosition(start);
+        List<Paragraph> deleted = deleteAction(start, end, false);
+        if (text.isEmpty()) {
+            if (fireEvent && !changeRunnable.isEmpty()) fireChangeRunnable();
+            if (fireEvent && !listeners.isEmpty()) {
+                Point endLoc = locatePosition(Math.min(end, length()));
+                fireContentChangeEvent(ContentChangeEvent.ChangeType.DELETE,
+                        startLoc.paragraph, endLoc.paragraph,
+                        deleted, startLoc.offset, endLoc.offset);
+            }
+            return deleted;
         }
-
-        if (text.isEmpty()) return;
-        delete(start, end, false);
-        insert(start, text, false);
+        insertAction(start, text, false);
         clearSelectRange();
+        Point newEnd = getCaretPosition();
         if (fireEvent && !changeRunnable.isEmpty()) fireChangeRunnable();
         if (fireEvent && !listeners.isEmpty()) {
-            Point position = locatePosition(start);
             fireContentChangeEvent(ContentChangeEvent.ChangeType.REPLACE,
-                    position.paragraph, position.paragraph,
-                    new TextSegment(text), deleteParagraph,
-                    position.offset, position.offset + text.length());
+                    startLoc.paragraph, newEnd.paragraph,
+                    new TextSegment(text), deleted,
+                    startLoc.offset, newEnd.offset);
         }
+        return deleted;
     }
 
     void insertParagraphs(int index, List<Paragraph> paragraphs, boolean fireEvent) {
@@ -445,10 +502,16 @@ public class BDTextAreaContent implements Serializable, Content {
             p1.remove(point.offset, p1.getLength());
             p1.insertParagraph(point.offset, paragraphs.getFirst());
             temp.insertParagraph(0, paragraphs.getLast());
-            this.paragraphs.addAll(point.paragraph + 1, paragraphs.subList(1, paragraphs.size() - 1));
+            // 中间段落必须克隆，避免历史记录中的段落对象与文档共享后被后续编辑修改
+            List<Paragraph> middle = new ArrayList<>(paragraphs.size() - 2);
+            for (int i = 1; i < paragraphs.size() - 1; i++) {
+                middle.add(paragraphs.get(i).clone());
+            }
+            this.paragraphs.addAll(point.paragraph + 1, middle);
             this.paragraphs.add(point.paragraph + paragraphs.size() - 1, temp);
         }
         fullContent.insert(index, formatParagraphs(paragraphs));
+        invalidateIndex();
         setCaretPosition(new Point(point.paragraph + paragraphs.size() - 1, lastOffset));
         clearSelectRange();
         if (fireEvent && !changeRunnable.isEmpty()) fireChangeRunnable();
@@ -463,6 +526,58 @@ public class BDTextAreaContent implements Serializable, Content {
 
     public void redo() {
         historyMemos.redo();
+    }
+
+    /**
+     * 用新文本整体替换文档内容，并清空撤销历史。
+     * <p>该操作会触发一次 {@link ContentChangeEvent.ChangeType#RESET} 事件，
+     * 分析器应丢弃旧缓存并重新分析。</p>
+     */
+    public void setText(String text) {
+        Objects.requireNonNull(text, "Text cannot be null");
+        text = Content.filterInput(text, false, false);
+        paragraphs.clear();
+        paragraphs.add(new Paragraph());
+        fullContent.setLength(0);
+        invalidateIndex();
+        historyMemos.clear();
+        Point oldCaret = caretPosition;
+        Point oldStart = start;
+        Point oldEnd = end;
+        caretPosition = new Point(0, 0);
+        start = null;
+        end = null;
+        if (!Objects.equals(oldCaret, caretPosition)) fireCaretChangeEvent(oldCaret, caretPosition);
+        if (oldStart != null || oldEnd != null) fireSelectRangeChangeEvent(oldStart, oldEnd, null, null);
+        if (!text.isEmpty()) {
+            insertAction(0, text, false);
+        }
+        // 整体替换后光标回到文档开头（与大多数编辑器 setText 语义一致）
+        setCaretPosition(new Point(0, 0));
+        if (!changeRunnable.isEmpty()) fireChangeRunnable();
+        if (!listeners.isEmpty()) {
+            fireContentChangeEvent(ContentChangeEvent.ChangeType.RESET,
+                    0, Math.max(0, paragraphs.size() - 1), List.of(), 0, length());
+        }
+    }
+
+    public void clear() {
+        setText("");
+    }
+
+    public boolean canUndo() {
+        return historyMemos.canUndo();
+    }
+
+    public boolean canRedo() {
+        return historyMemos.canRedo();
+    }
+
+    /**
+     * 清空撤销/重做历史，但不修改文档内容。
+     */
+    public void clearHistory() {
+        historyMemos.clear();
     }
 
     public int linesNum() {
@@ -532,29 +647,48 @@ public class BDTextAreaContent implements Serializable, Content {
      * @return [段落索引, 段落内偏移]
      */
     public Point locatePosition(int pos) {
-        if (pos < 0) throw new IndexOutOfBoundsException("Position " + pos + " is out of bounds");
-        int currentPos = 0;
-        for (int i = 0; i < paragraphs.size(); i++) {
-            Paragraph para = paragraphs.get(i);
-            int paraLength = para.getLength();
-            int endPos = currentPos + paraLength; // 当前段落结束位置
-
-            // 检查位置是否在当前段落范围内（包含段落末尾位置）
-            if (pos <= endPos) {
-                return new Point(i, pos - currentPos);
-            }
-
-            // 更新当前位置：段落内容结束 + 换行符（如果不是最后段落）
-            currentPos = endPos + 1; // +1 代表换行符位置
+        final int length = length();
+        if (pos < 0 || pos > length) {
+            throw new IndexOutOfBoundsException("Position " + pos + " is out of bounds");
+        }
+        ensureParagraphStarts();
+        if (pos == length) {
+            Paragraph last = paragraphs.getLast();
+            return new Point(paragraphs.size() - 1, last.getLength());
         }
 
-        // 处理文档末尾位置（最后段落的结束位置）
-        if (!paragraphs.isEmpty() && pos == currentPos) {
-            Paragraph lastPara = paragraphs.getLast();
-            return new Point(paragraphs.size() - 1, lastPara.getLength());
+        // paragraphStarts 的第 i 项是段落 i 的起点，第 n 项是全文长度
+        int index = Arrays.binarySearch(paragraphStarts, 0, paragraphs.size() + 1, pos);
+        if (index >= 0) {
+            return new Point(index, 0);
         }
+        int insertion = -index - 1;
+        int paragraphIndex = insertion - 1;
+        return new Point(paragraphIndex, pos - paragraphStarts[paragraphIndex]);
+    }
 
-        throw new IndexOutOfBoundsException("Position " + pos + " is out of bounds");
+    /**
+     * 惰性重建段落起点索引。任何会改变段落长度或数量的操作都必须调用 {@link #invalidateIndex()}。
+     */
+    private void ensureParagraphStarts() {
+        if (!paragraphStartsDirty && paragraphStarts != null && paragraphStarts.length == paragraphs.size() + 1) {
+            return;
+        }
+        final int size = paragraphs.size();
+        paragraphStarts = new int[size + 1];
+        int pos = 0;
+        for (int i = 0; i < size; i++) {
+            paragraphStarts[i] = pos;
+            pos += paragraphs.get(i).getLength();
+            if (i < size - 1) pos++; // 段落间换行符
+        }
+        paragraphStarts[size] = pos;
+        paragraphStartsDirty = false;
+    }
+
+    private void invalidateIndex() {
+        paragraphStartsDirty = true;
+        cachedText = null;
     }
 
     private List<Paragraph> getParagraphs(int startParagraph, int endParagraph, int startOff, int endOff) {
@@ -574,7 +708,11 @@ public class BDTextAreaContent implements Serializable, Content {
 
     @Override
     public String toString() {
-        return fullContent.toString();
+        // 大文档下 toString 会被分析器、搜索、保存等频繁调用，缓存到下次修改
+        if (cachedText == null) {
+            cachedText = fullContent.toString();
+        }
+        return cachedText;
     }
 
     // 新增监听器管理方法
@@ -582,7 +720,8 @@ public class BDTextAreaContent implements Serializable, Content {
         listeners.add(listener);
     }
 
-    public void removeContentChangeListener(ContentChangeListener listener) {listeners.remove(listener);
+    public void removeContentChangeListener(ContentChangeListener listener) {
+        listeners.remove(listener);
     }
 
     public void addChangeRunnable(Runnable runnable) {
@@ -622,6 +761,14 @@ public class BDTextAreaContent implements Serializable, Content {
             throw new IndexOutOfBoundsException("Invalid start position");
         if (end != null && (end.paragraph < 0 || end.paragraph >= paragraphs.size() || end.offset < 0 || end.offset > paragraphs.get(end.paragraph).getLength()))
             throw new IndexOutOfBoundsException("Invalid end position");
+        // 统一在模型层规范化起止顺序，避免撤销/搜索等路径传入反向选区
+        if (start != null && end != null && start.compareTo(end) > 0) {
+            Point temp = start;
+            start = end;
+            end = temp;
+        }
+        // 选区未变化时不要触发事件，避免每个按键都刷新所有可见 cell
+        if (Objects.equals(start, this.start) && Objects.equals(end, this.end)) return;
         Point oldStart = this.start;
         Point oldEnd = this.end;
         this.start = start;
@@ -630,6 +777,7 @@ public class BDTextAreaContent implements Serializable, Content {
     }
 
     public void clearSelectRange() {
+        if (this.start == null && this.end == null) return;
         setSelectRange(null, null);
     }
 
@@ -652,14 +800,18 @@ public class BDTextAreaContent implements Serializable, Content {
     }
 
     private int getGlobalPosition(Point point) {
-        int pos = 0;
-        for (int i = 0; i < point.paragraph; i++) {
-            pos += paragraphs.get(i).getLength();
-            if (i < paragraphs.size() - 1) {
-                pos++;
-            }
+        Objects.requireNonNull(point, "point cannot be null");
+        if (point.paragraph < 0 || point.paragraph >= paragraphs.size()) {
+            throw new IndexOutOfBoundsException("Invalid paragraph index " + point.paragraph);
         }
-        return pos + point.offset;
+        int paragraphLength = paragraphs.get(point.paragraph).getLength();
+        // offset 允许为 -1：编辑操作用它表示“段落前的换行符位置”，但不允许更大的越界
+        if (point.offset < -1 || point.offset > paragraphLength) {
+            throw new IndexOutOfBoundsException(
+                    "Invalid offset " + point.offset + " in paragraph of length " + paragraphLength);
+        }
+        ensureParagraphStarts();
+        return paragraphStarts[point.paragraph] + point.offset;
     }
 
     public void caretNext(int num) {
@@ -737,43 +889,93 @@ public class BDTextAreaContent implements Serializable, Content {
     private void fireCaretChangeEvent(Point oldPoint, Point newPoint) {
         if (caretChangeListeners.isEmpty()) return;
         CaretChangeEvent event = new CaretChangeEvent(this, oldPoint, newPoint);
-        caretChangeListeners.forEach(listener -> listener.caretChanged(event));
+        caretChangeListeners.forEach(listener -> {
+            try {
+                listener.caretChanged(event);
+            } catch (RuntimeException e) {
+                LOGGER.log(Level.WARNING, "光标监听器执行失败", e);
+            }
+        });
     }
 
     /**
      * 触发内容变更事件
      */
     private void fireContentChangeEvent(ContentChangeEvent.ChangeType changeType,
-                                        int startParaIndex, int endParaIndex,List<Paragraph> changedParagraphs, int startOffset, int endOffset) {
+                                        int startParaIndex, int endParaIndex, List<Paragraph> changedParagraphs, int startOffset, int endOffset) {
         ContentChangeEvent event = new ContentChangeEvent(
                 this, changeType,
                 startParaIndex, endParaIndex, changedParagraphs, startOffset, endOffset
         );
 
         for (ContentChangeListener listener : listeners) {
-            listener.contentChanged(event);
+            try {
+                listener.contentChanged(event);
+            } catch (RuntimeException e) {
+                LOGGER.log(Level.WARNING, "内容监听器执行失败", e);
+            }
         }
     }
+
     private void fireContentChangeEvent(ContentChangeEvent.ChangeType changeType,
-                                        int startParaIndex, int endParaIndex,Segment<?> changedSegment,List<Paragraph> changedParagraphs, int startOffset, int endOffset) {
+                                        int startParaIndex, int endParaIndex, Segment<?> changedSegment, List<Paragraph> changedParagraphs, int startOffset, int endOffset) {
         ContentChangeEvent event = new ContentChangeEvent(
                 this, changeType,
-                startParaIndex, endParaIndex,changedSegment, changedParagraphs, startOffset, endOffset
+                startParaIndex, endParaIndex, changedSegment, changedParagraphs, startOffset, endOffset
         );
 
         for (ContentChangeListener listener : listeners) {
-            listener.contentChanged(event);
+            try {
+                listener.contentChanged(event);
+            } catch (RuntimeException e) {
+                // 与另一重载保持一致：单个监听器异常不能阻断其他监听器
+                LOGGER.log(Level.WARNING, "内容监听器执行失败", e);
+            }
         }
     }
 
     private void fireChangeRunnable() {
-        changeRunnable.forEach(Runnable::run);
+        for (Runnable runnable : changeRunnable) {
+            try {
+                runnable.run();
+            } catch (RuntimeException e) {
+                // 单个监听器异常不应阻断其他监听器（如行数刷新、语法分析）
+                LOGGER.log(Level.WARNING, "内容变更回调执行失败", e);
+            }
+        }
     }
 
     private void fireSelectRangeChangeEvent(Point oldStart, Point oldEnd, Point newStart, Point newEnd) {
         if (selectRangeChangeListeners.isEmpty()) return;
         SelectRangeChangeEvent event = new SelectRangeChangeEvent(this, oldStart, oldEnd, newStart, newEnd);
-        selectRangeChangeListeners.forEach(listener -> listener.selectRangeChanged(event));
+        selectRangeChangeListeners.forEach(listener -> {
+            try {
+                listener.selectRangeChanged(event);
+            } catch (RuntimeException e) {
+                LOGGER.log(Level.WARNING, "选区监听器执行失败", e);
+            }
+        });
+    }
+
+    /**
+     * 以 UTF-8 保存到文件。保留旧签名；失败时抛出 {@link UncheckedIOException}，避免静默丢数据。
+     */
+    public void saveToFile(String path) {
+        try {
+            saveToFile(Path.of(path));
+        } catch (IOException e) {
+            throw new UncheckedIOException("保存文件失败: " + path, e);
+        }
+    }
+
+    /**
+     * 以 UTF-8 保存到文件，自动创建父目录。
+     */
+    public void saveToFile(Path path) throws IOException {
+        Objects.requireNonNull(path, "path cannot be null");
+        Path parent = path.toAbsolutePath().getParent();
+        if (parent != null) Files.createDirectories(parent);
+        Files.writeString(path, toString(), StandardCharsets.UTF_8);
     }
 
     public record Point(int paragraph, int offset,
@@ -789,7 +991,7 @@ public class BDTextAreaContent implements Serializable, Content {
             return false;
         }
 
-//        不比较virtualOffset
+        //        不比较virtualOffset
         @Override
         public int compareTo(Point o) {
             if (paragraph < o.paragraph) return -1;
@@ -823,9 +1025,15 @@ public class BDTextAreaContent implements Serializable, Content {
             // 多行文本
             else {
                 int lastLineLength = lines[lineCount - 1].length();
+                int targetParagraph = paragraph - lineCount + 1;
+                int targetOffset = offset - lastLineLength;
+                if (targetOffset < 0) {
+                    targetParagraph--;
+                    targetOffset = 0;
+                }
                 return new BDTextAreaContent.Point(
-                        paragraph - lineCount + 1,
-                         Math.max(0, offset -lastLineLength),
+                        Math.max(0, targetParagraph),
+                        Math.max(0, targetOffset),
                         0
                 );
             }
@@ -858,17 +1066,6 @@ public class BDTextAreaContent implements Serializable, Content {
                         0
                 );
             }
-        }
-    }
-    public void saveToFile(String path){
-        try {
-            File file = new File(path);
-            if (file.exists()) file.createNewFile();
-            BufferedWriter writer = new BufferedWriter(new FileWriter(file));
-            writer.write(fullContent.toString());
-            writer.close();
-        } catch (IOException e) {
-            System.err.println("保存文件失败：" + e);
         }
     }
 }

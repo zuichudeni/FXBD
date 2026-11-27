@@ -1,5 +1,6 @@
 // Generated from F:/project/java/FXBD/src/main/java/com/xx/CSV/CSV.g4 by ANTLR 4.13.2
 package com.xx.antlr.CSV.parser;
+
 import org.antlr.v4.runtime.tree.ParseTreeVisitor;
 
 /**
@@ -7,52 +8,65 @@ import org.antlr.v4.runtime.tree.ParseTreeVisitor;
  * by {@link CSVParser}.
  *
  * @param <T> The return type of the visit operation. Use {@link Void} for
- * operations with no return type.
+ *            operations with no return type.
  */
 public interface CSVVisitor<T> extends ParseTreeVisitor<T> {
-	/**
-	 * Visit a parse tree produced by {@link CSVParser#props}.
-	 * @param ctx the parse tree
-	 * @return the visitor result
-	 */
-	T visitProps(CSVParser.PropsContext ctx);
-	/**
-	 * Visit a parse tree produced by {@link CSVParser#file}.
-	 * @param ctx the parse tree
-	 * @return the visitor result
-	 */
-	T visitFile(CSVParser.FileContext ctx);
-	/**
-	 * Visit a parse tree produced by {@link CSVParser#hdr}.
-	 * @param ctx the parse tree
-	 * @return the visitor result
-	 */
-	T visitHdr(CSVParser.HdrContext ctx);
-	/**
-	 * Visit a parse tree produced by {@link CSVParser#row}.
-	 * @param ctx the parse tree
-	 * @return the visitor result
-	 */
-	T visitRow(CSVParser.RowContext ctx);
-	/**
-	 * Visit a parse tree produced by the {@code text}
-	 * labeled alternative in {@link CSVParser#field}.
-	 * @param ctx the parse tree
-	 * @return the visitor result
-	 */
-	T visitText(CSVParser.TextContext ctx);
-	/**
-	 * Visit a parse tree produced by the {@code string}
-	 * labeled alternative in {@link CSVParser#field}.
-	 * @param ctx the parse tree
-	 * @return the visitor result
-	 */
-	T visitString(CSVParser.StringContext ctx);
-	/**
-	 * Visit a parse tree produced by the {@code empty}
-	 * labeled alternative in {@link CSVParser#field}.
-	 * @param ctx the parse tree
-	 * @return the visitor result
-	 */
-	T visitEmpty(CSVParser.EmptyContext ctx);
+    /**
+     * Visit a parse tree produced by {@link CSVParser#props}.
+     *
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    T visitProps(CSVParser.PropsContext ctx);
+
+    /**
+     * Visit a parse tree produced by {@link CSVParser#file}.
+     *
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    T visitFile(CSVParser.FileContext ctx);
+
+    /**
+     * Visit a parse tree produced by {@link CSVParser#hdr}.
+     *
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    T visitHdr(CSVParser.HdrContext ctx);
+
+    /**
+     * Visit a parse tree produced by {@link CSVParser#row}.
+     *
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    T visitRow(CSVParser.RowContext ctx);
+
+    /**
+     * Visit a parse tree produced by the {@code text}
+     * labeled alternative in {@link CSVParser#field}.
+     *
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    T visitText(CSVParser.TextContext ctx);
+
+    /**
+     * Visit a parse tree produced by the {@code string}
+     * labeled alternative in {@link CSVParser#field}.
+     *
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    T visitString(CSVParser.StringContext ctx);
+
+    /**
+     * Visit a parse tree produced by the {@code empty}
+     * labeled alternative in {@link CSVParser#field}.
+     *
+     * @param ctx the parse tree
+     * @return the visitor result
+     */
+    T visitEmpty(CSVParser.EmptyContext ctx);
 }

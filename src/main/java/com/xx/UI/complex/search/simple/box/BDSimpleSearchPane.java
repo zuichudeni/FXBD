@@ -6,13 +6,15 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.Node;
 
+import java.util.Objects;
+
 public class BDSimpleSearchPane<T> extends BDControl {
     protected final BDSimpleSearchBox<T> simpleSearchBox;
     private final SimpleObjectProperty<Node> content = new SimpleObjectProperty<>();
     private final SimpleBooleanProperty showSearchBox = new SimpleBooleanProperty(false);
 
     public BDSimpleSearchPane(BDSimpleSearchBox<T> searchBox, Node content) {
-        this.simpleSearchBox = searchBox;
+        this.simpleSearchBox = Objects.requireNonNull(searchBox, "searchBox不能为null");
         mapping.addChildren(searchBox.getMapping());
         setContent(content);
     }

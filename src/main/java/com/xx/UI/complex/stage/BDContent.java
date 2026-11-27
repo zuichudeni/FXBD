@@ -12,7 +12,6 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.css.PseudoClass;
-import javafx.event.ActionEvent;
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.control.ScrollPane;
@@ -23,8 +22,13 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
 import javafx.util.Duration;
 
+import java.util.Objects;
+
 /*
- * BDStage 的内容区域
+ * BDStage 的内容区域。
+ *
+ * <p>内部用 SplitPane 组装中心内容与四个方向的侧边栏，支持侧边栏展开/收起动画、
+ * 侧边栏项拖拽换位、拖拽独立成窗，以及右上角通知。</p>
  * */
 public class BDContent extends BDControl {
     private static final Duration ANIMATION_DURATION = Duration.millis(200);
@@ -84,36 +88,87 @@ public class BDContent extends BDControl {
     double bottomDivider = 0.8;
     BDSidebar.BDDragData tempDragData;
     String styleClass;
-    // 添加动画控制器，防止快速点击导致动画冲突
-    private Timeline bottomAnimation;
-    private Timeline leftAnimation;
-    private Timeline rightAnimation;
+    // 每个方向最多存在一个正在运行的展开/收起动画。
+    // 使用 SidebarAnimation 统一管理“被新动画打断时如何收尾”，避免手动触发
+    // Timeline.onFinished 导致的结构状态错乱与快速点击时分隔条位置失控。
+    private SidebarAnimation bottomAnimation;
+    private SidebarAnimation leftAnimation;
+    private SidebarAnimation rightAnimation;
 
+    public BDContent() {
+        // 控件销毁时停止所有动画，避免后台动画继续持有控件引用
+        mapping.addDisposeEvent(this::stopAllAnimations);
+    }
+
+    /**
+     * 单个侧边栏的展开/收起动画。
+     *
+     * <p>直接复用 {@link Timeline#setOnFinished} 时，新动画打断旧动画需要手动触发
+     * onFinished，容易造成重复清理与分隔条位置失控。这里把“动画”与“收尾动作”绑定，
+     * 并保证收尾动作只执行一次：自然结束或被打断都只会走一遍 {@link #complete}。</p>
+     */
+    private static final class SidebarAnimation {
+        private final Timeline timeline;
+        private final Runnable complete;
+        private boolean completed;
+
+        SidebarAnimation(Timeline timeline, Runnable complete) {
+            this.timeline = timeline;
+            this.complete = complete;
+            this.timeline.setOnFinished(_ -> finish());
+        }
+
+        /** 从头播放动画。 */
+        void play() {
+            completed = false;
+            timeline.playFromStart();
+        }
+
+        /** 动画自然结束或被打断时调用；收尾动作只执行一次。 */
+        private void finish() {
+            if (completed) return;
+            completed = true;
+            if (complete != null) complete.run();
+        }
+
+        /** 被新动画打断：立即停表并执行收尾。 */
+        void interrupt() {
+            timeline.stop();
+            finish();
+        }
+    }
+
+    /** 设置内容区域附加的样式类（可空）。 */
     public void setStyleClass(String styleClass) {
         this.styleClass = styleClass;
     }
 
+    /** 返回中心内容节点。 */
     public Node getContent() {
         return content.get();
     }
 
+    /** 设置中心内容节点。 */
     public void setContent(Node content) {
         this.content.set(content);
     }
 
+    /** 中心内容节点属性。 */
     public SimpleObjectProperty<Node> contentProperty() {
         return content;
     }
 
-    // 新增：动画控制属性的getter/setter
+    /** 是否启用侧边栏展开/收起动画。 */
     public boolean isAnimationEnabled() {
         return animationEnabled.get();
     }
 
+    /** 设置是否启用侧边栏展开/收起动画。 */
     public void setAnimationEnabled(boolean enabled) {
         animationEnabled.set(enabled);
     }
 
+    /** 动画开关属性。 */
     public BooleanProperty animationEnabledProperty() {
         return animationEnabled;
     }
@@ -123,14 +178,17 @@ public class BDContent extends BDControl {
         return new BDContentSkin(this);
     }
 
+    /** 拖拽侧边栏项经过本内容区时是否接受（可被子类覆盖以限制拖拽）。 */
     public boolean acceptDragItem(BDSideBarItem item) {
         return true;
     }
 
+    /** 拖拽侧边栏项离开本内容区时是否处理（可被子类覆盖）。 */
     public boolean acceptExitItem(BDSideBarItem item) {
         return true;
     }
 
+    /** 拖拽侧边栏项在本内容区释放时是否接受（可被子类覆盖）。 */
     public boolean acceptDragDropped(BDSideBarItem item) {
         return true;
     }
@@ -181,45 +239,44 @@ public class BDContent extends BDControl {
 
     }
 
-    // 停止指定方向的所有动画
-    private boolean stopAnimation(BDDirection direction) {
+    /**
+     * 打断指定方向正在运行的动画并清空引用。
+     *
+     * @return 被打断的动画；没有正在运行的动画时返回 {@code null}
+     */
+    private SidebarAnimation stopAnimation(BDDirection direction) {
         return switch (direction) {
             case BOTTOM -> {
-                if (bottomAnimation != null) {
-                    Animation.Status status = bottomAnimation.getStatus();
-                    if (bottomAnimation.getOnFinished() != null)
-                        bottomAnimation.getOnFinished().handle(new ActionEvent());
-                    bottomAnimation.stop();
-                    bottomAnimation = null;
-                    yield status == Animation.Status.RUNNING;
-                }
-                yield false;
+                SidebarAnimation old = bottomAnimation;
+                bottomAnimation = null;
+                if (old != null) old.interrupt();
+                yield old;
             }
             case LEFT -> {
-                if (leftAnimation != null) {
-                    Animation.Status status = leftAnimation.getStatus();
-                    if (leftAnimation.getOnFinished() != null)
-                        leftAnimation.getOnFinished().handle(new ActionEvent());
-                    leftAnimation.stop();
-                    leftAnimation = null;
-                    yield status == Animation.Status.RUNNING;
-                }
-                yield false;
+                SidebarAnimation old = leftAnimation;
+                leftAnimation = null;
+                if (old != null) old.interrupt();
+                yield old;
             }
             case RIGHT -> {
-                if (rightAnimation != null) {
-                    Animation.Status status = rightAnimation.getStatus();
-                    if (rightAnimation.getOnFinished() != null)
-                        rightAnimation.getOnFinished().handle(new ActionEvent());
-                    rightAnimation.stop();
-                    rightAnimation = null;
-                    yield status == Animation.Status.RUNNING;
-                }
-                yield false;
+                SidebarAnimation old = rightAnimation;
+                rightAnimation = null;
+                if (old != null) old.interrupt();
+                yield old;
             }
-            case null -> false;
-            case TOP -> false;
+            case TOP -> null;
+            case null -> null;
         };
+    }
+
+    /**
+     * 停止所有展开/收起动画与拖拽高亮动画。
+     */
+    private void stopAllAnimations() {
+        stopAnimation(BDDirection.BOTTOM);
+        stopAnimation(BDDirection.LEFT);
+        stopAnimation(BDDirection.RIGHT);
+        splitBackAnimation.stop();
     }
 
     // 辅助方法：直接设置分隔条位置而不使用动画
@@ -251,10 +308,10 @@ public class BDContent extends BDControl {
                         bottomSplitPane.getDividers().getFirst().setPosition(inSequence.equals(BDInSequence.FRONT) ? 0 : 1);
 
                         if (isAnimationEnabled() && item.tempAnimation) {
-                            bottomAnimation = new Timeline(
-                                    new KeyFrame(ANIMATION_DURATION,
-                                            new KeyValue(bottomSplitPane.getDividers().getFirst().positionProperty(), bottomPaneDivider))
-                            );
+                            bottomAnimation = new SidebarAnimation(
+                                    new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                            new KeyValue(bottomSplitPane.getDividers().getFirst().positionProperty(), bottomPaneDivider))),
+                                    null);
                             bottomAnimation.play();
                         } else {
                             setDividerPositionWithoutAnimation(bottomSplitPane.getDividers().getFirst(), bottomPaneDivider);
@@ -269,10 +326,10 @@ public class BDContent extends BDControl {
                     verticalSplitPane.getDividers().getLast().setPosition(1);
 
                     if (isAnimationEnabled() && item.tempAnimation) {
-                        bottomAnimation = new Timeline(
-                                new KeyFrame(ANIMATION_DURATION,
-                                        new KeyValue(verticalSplitPane.getDividers().getLast().positionProperty(), bottomDivider))
-                        );
+                        bottomAnimation = new SidebarAnimation(
+                                new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                        new KeyValue(verticalSplitPane.getDividers().getLast().positionProperty(), bottomDivider))),
+                                null);
                         bottomAnimation.play();
                     } else {
                         setDividerPositionWithoutAnimation(verticalSplitPane.getDividers().getLast(), bottomDivider);
@@ -293,10 +350,10 @@ public class BDContent extends BDControl {
                         leftSplitPane.getDividers().getFirst().setPosition(inSequence.equals(BDInSequence.FRONT) ? 0 : 1);
 
                         if (isAnimationEnabled() && item.tempAnimation) {
-                            leftAnimation = new Timeline(
-                                    new KeyFrame(ANIMATION_DURATION,
-                                            new KeyValue(leftSplitPane.getDividers().getFirst().positionProperty(), leftPaneDivider))
-                            );
+                            leftAnimation = new SidebarAnimation(
+                                    new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                            new KeyValue(leftSplitPane.getDividers().getFirst().positionProperty(), leftPaneDivider))),
+                                    null);
                             leftAnimation.play();
                         } else {
                             setDividerPositionWithoutAnimation(leftSplitPane.getDividers().getFirst(), leftPaneDivider);
@@ -317,10 +374,10 @@ public class BDContent extends BDControl {
                     horizontalSplitPane.setDividerPositions(positions);
 
                     if (isAnimationEnabled() && item.tempAnimation) {
-                        leftAnimation = new Timeline(
-                                new KeyFrame(ANIMATION_DURATION,
-                                        new KeyValue(horizontalSplitPane.getDividers().getFirst().positionProperty(), leftDivider))
-                        );
+                        leftAnimation = new SidebarAnimation(
+                                new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                        new KeyValue(horizontalSplitPane.getDividers().getFirst().positionProperty(), leftDivider))),
+                                null);
                         leftAnimation.play();
                     } else {
                         setDividerPositionWithoutAnimation(horizontalSplitPane.getDividers().getFirst(), leftDivider);
@@ -339,10 +396,10 @@ public class BDContent extends BDControl {
                         rightSplitPane.getDividers().getFirst().setPosition(inSequence.equals(BDInSequence.FRONT) ? 0 : 1);
 
                         if (isAnimationEnabled() && item.tempAnimation) {
-                            rightAnimation = new Timeline(
-                                    new KeyFrame(ANIMATION_DURATION,
-                                            new KeyValue(rightSplitPane.getDividers().getFirst().positionProperty(), rightPaneDivider))
-                            );
+                            rightAnimation = new SidebarAnimation(
+                                    new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                            new KeyValue(rightSplitPane.getDividers().getFirst().positionProperty(), rightPaneDivider))),
+                                    null);
                             rightAnimation.play();
                         } else {
                             setDividerPositionWithoutAnimation(rightSplitPane.getDividers().getFirst(), rightPaneDivider);
@@ -356,10 +413,10 @@ public class BDContent extends BDControl {
                     horizontalSplitPane.getDividers().getLast().setPosition(1);
 
                     if (isAnimationEnabled() && item.tempAnimation) {
-                        rightAnimation = new Timeline(
-                                new KeyFrame(ANIMATION_DURATION,
-                                        new KeyValue(horizontalSplitPane.getDividers().getLast().positionProperty(), rightDivider))
-                        );
+                        rightAnimation = new SidebarAnimation(
+                                new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                        new KeyValue(horizontalSplitPane.getDividers().getLast().positionProperty(), rightDivider))),
+                                null);
                         rightAnimation.play();
                     } else {
                         setDividerPositionWithoutAnimation(horizontalSplitPane.getDividers().getLast(), rightDivider);
@@ -374,8 +431,9 @@ public class BDContent extends BDControl {
         Node contentNode = item.getSideContent();
         BDDirection direction = item.getDirection();
 
-        // 停止当前方向的动画
-        boolean stopAnimation = !stopAnimation(direction);
+        // 打断当前方向正在运行的动画。settled 表示打断前没有动画在跑，
+        // 此时分隔条处于稳定位置，可以安全记录当前分隔位置，供下次展开还原。
+        boolean settled = stopAnimation(direction) == null;
 
         switch (direction) {
             case BOTTOM -> {
@@ -384,16 +442,17 @@ public class BDContent extends BDControl {
                 boolean hasMultipleItems = bottomSplitPane.getItems().size() > 1;
 
                 if (hasMultipleItems) {
-                    if (stopAnimation) {
+                    if (settled) {
                         bottomPaneDivider = bottomSplitPane.getDividers().getFirst().getPosition();
                         bottomPaneShow = false;
                     }
 
                     if (isAnimationEnabled() && item.tempAnimation) {
-                        bottomAnimation = new Timeline(
-                                new KeyFrame(ANIMATION_DURATION,
-                                        new KeyValue(bottomSplitPane.getDividers().getFirst().positionProperty(), item.getInSequence().equals(BDInSequence.FRONT) ? 0 : 1)));
-                        bottomAnimation.setOnFinished(_ -> bottomSplitPane.getItems().remove(contentNode));
+                        double target = item.getInSequence().equals(BDInSequence.FRONT) ? 0 : 1;
+                        bottomAnimation = new SidebarAnimation(
+                                new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                        new KeyValue(bottomSplitPane.getDividers().getFirst().positionProperty(), target))),
+                                () -> bottomSplitPane.getItems().remove(contentNode));
                         bottomAnimation.play();
                     } else {
                         setDividerPositionWithoutAnimation(bottomSplitPane.getDividers().getFirst(),
@@ -401,9 +460,9 @@ public class BDContent extends BDControl {
                         bottomSplitPane.getItems().remove(contentNode);
                     }
                 } else {
-                    // 保存垂直SplitPane的分隔条位置（除了最后一个）
-                    double[] savedPositions = new double[verticalSplitPane.getDividers().size() - 1];
-                    for (int i = 0; i < verticalSplitPane.getDividers().size() - 1; i++) {
+                    // 保存垂直 SplitPane 中其他分隔条的位置（排除最后一个）
+                    double[] savedPositions = new double[Math.max(0, verticalSplitPane.getDividers().size() - 1)];
+                    for (int i = 0; i < savedPositions.length; i++) {
                         savedPositions[i] = verticalSplitPane.getDividers().get(i).getPosition();
                     }
 
@@ -413,29 +472,20 @@ public class BDContent extends BDControl {
                         bottomShow = false;
 
                         if (isAnimationEnabled() && item.tempAnimation) {
-                            bottomAnimation = new Timeline(
-                                    new KeyFrame(ANIMATION_DURATION,
-                                            new KeyValue(verticalSplitPane.getDividers().get(lastDividerIndex).positionProperty(), 1))
-                            );
-                            bottomAnimation.setOnFinished(_ -> {
-                                bottomSplitPane.getItems().remove(contentNode);
-                                verticalSplitPane.getItems().remove(bottomSplitPane);
-
-                                // 恢复其他分隔条的位置
-                                for (int i = 0; i < Math.min(verticalSplitPane.getDividers().size(), savedPositions.length); i++) {
-                                    verticalSplitPane.getDividers().get(i).setPosition(savedPositions[i]);
-                                }
-                            });
+                            bottomAnimation = new SidebarAnimation(
+                                    new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                            new KeyValue(verticalSplitPane.getDividers().get(lastDividerIndex).positionProperty(), 1))),
+                                    () -> {
+                                        bottomSplitPane.getItems().remove(contentNode);
+                                        verticalSplitPane.getItems().remove(bottomSplitPane);
+                                        restoreDividerPositions(verticalSplitPane, savedPositions);
+                                    });
                             bottomAnimation.play();
                         } else {
                             setDividerPositionWithoutAnimation(verticalSplitPane.getDividers().get(lastDividerIndex), 1);
                             bottomSplitPane.getItems().remove(contentNode);
                             verticalSplitPane.getItems().remove(bottomSplitPane);
-
-                            // 恢复其他分隔条的位置
-                            for (int i = 0; i < Math.min(verticalSplitPane.getDividers().size(), savedPositions.length); i++) {
-                                verticalSplitPane.getDividers().get(i).setPosition(savedPositions[i]);
-                            }
+                            restoreDividerPositions(verticalSplitPane, savedPositions);
                         }
                     } else {
                         bottomSplitPane.getItems().remove(contentNode);
@@ -448,16 +498,17 @@ public class BDContent extends BDControl {
                 boolean hasMultipleItems = leftSplitPane.getItems().size() > 1;
 
                 if (hasMultipleItems) {
-                    if (stopAnimation) {
+                    if (settled) {
                         leftPaneDivider = leftSplitPane.getDividers().getFirst().getPosition();
                         leftPaneShow = false;
                     }
 
                     if (isAnimationEnabled() && item.tempAnimation) {
-                        leftAnimation = new Timeline(
-                                new KeyFrame(ANIMATION_DURATION,
-                                        new KeyValue(leftSplitPane.getDividers().getFirst().positionProperty(), item.getInSequence().equals(BDInSequence.FRONT) ? 0 : 1)));
-                        leftAnimation.setOnFinished(_ -> leftSplitPane.getItems().remove(contentNode));
+                        double target = item.getInSequence().equals(BDInSequence.FRONT) ? 0 : 1;
+                        leftAnimation = new SidebarAnimation(
+                                new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                        new KeyValue(leftSplitPane.getDividers().getFirst().positionProperty(), target))),
+                                () -> leftSplitPane.getItems().remove(contentNode));
                         leftAnimation.play();
                     } else {
                         setDividerPositionWithoutAnimation(leftSplitPane.getDividers().getFirst(),
@@ -465,42 +516,33 @@ public class BDContent extends BDControl {
                         leftSplitPane.getItems().remove(contentNode);
                     }
                 } else {
-                    // 保存水平SplitPane的分隔条位置（除了第一个）
-                    double[] savedPositions = new double[horizontalSplitPane.getDividers().size() - 1];
+                    // 保存水平 SplitPane 中其他分隔条的位置（排除第一个）
+                    double[] savedPositions = new double[Math.max(0, horizontalSplitPane.getDividers().size() - 1)];
                     for (int i = 1; i < horizontalSplitPane.getDividers().size(); i++) {
                         savedPositions[i - 1] = horizontalSplitPane.getDividers().get(i).getPosition();
                     }
 
                     if (!horizontalSplitPane.getDividers().isEmpty()) {
-                        if (stopAnimation) {
+                        if (settled) {
                             leftDivider = horizontalSplitPane.getDividers().getFirst().getPosition();
                             leftShow = false;
                         }
 
                         if (isAnimationEnabled() && item.tempAnimation) {
-                            leftAnimation = new Timeline(
-                                    new KeyFrame(ANIMATION_DURATION,
-                                            new KeyValue(horizontalSplitPane.getDividers().getFirst().positionProperty(), 0))
-                            );
-                            leftAnimation.setOnFinished(_ -> {
-                                leftSplitPane.getItems().remove(contentNode);
-                                horizontalSplitPane.getItems().remove(leftSplitPane);
-
-                                // 恢复其他分隔条的位置
-                                for (int i = 0; i < Math.min(horizontalSplitPane.getDividers().size(), savedPositions.length); i++) {
-                                    horizontalSplitPane.getDividers().get(i).setPosition(savedPositions[i]);
-                                }
-                            });
+                            leftAnimation = new SidebarAnimation(
+                                    new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                            new KeyValue(horizontalSplitPane.getDividers().getFirst().positionProperty(), 0))),
+                                    () -> {
+                                        leftSplitPane.getItems().remove(contentNode);
+                                        horizontalSplitPane.getItems().remove(leftSplitPane);
+                                        restoreDividerPositions(horizontalSplitPane, savedPositions);
+                                    });
                             leftAnimation.play();
                         } else {
                             setDividerPositionWithoutAnimation(horizontalSplitPane.getDividers().getFirst(), 0);
                             leftSplitPane.getItems().remove(contentNode);
                             horizontalSplitPane.getItems().remove(leftSplitPane);
-
-                            // 恢复其他分隔条的位置
-                            for (int i = 0; i < Math.min(horizontalSplitPane.getDividers().size(), savedPositions.length); i++) {
-                                horizontalSplitPane.getDividers().get(i).setPosition(savedPositions[i]);
-                            }
+                            restoreDividerPositions(horizontalSplitPane, savedPositions);
                         }
                     } else {
                         leftSplitPane.getItems().remove(contentNode);
@@ -514,16 +556,17 @@ public class BDContent extends BDControl {
                 boolean hasMultipleItems = rightSplitPane.getItems().size() > 1;
 
                 if (hasMultipleItems) {
-                    if (stopAnimation) {
+                    if (settled) {
                         rightPaneDivider = rightSplitPane.getDividers().getFirst().getPosition();
                         rightPaneShow = false;
                     }
 
                     if (isAnimationEnabled() && item.tempAnimation) {
-                        rightAnimation = new Timeline(
-                                new KeyFrame(ANIMATION_DURATION,
-                                        new KeyValue(rightSplitPane.getDividers().getFirst().positionProperty(), item.getInSequence().equals(BDInSequence.FRONT) ? 0 : 1)));
-                        rightAnimation.setOnFinished(_ -> rightSplitPane.getItems().remove(contentNode));
+                        double target = item.getInSequence().equals(BDInSequence.FRONT) ? 0 : 1;
+                        rightAnimation = new SidebarAnimation(
+                                new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                        new KeyValue(rightSplitPane.getDividers().getFirst().positionProperty(), target))),
+                                () -> rightSplitPane.getItems().remove(contentNode));
                         rightAnimation.play();
                     } else {
                         setDividerPositionWithoutAnimation(rightSplitPane.getDividers().getFirst(),
@@ -531,9 +574,9 @@ public class BDContent extends BDControl {
                         rightSplitPane.getItems().remove(contentNode);
                     }
                 } else {
-                    // 保存水平SplitPane的分隔条位置（除了最后一个）
-                    double[] savedPositions = new double[horizontalSplitPane.getDividers().size() - 1];
-                    for (int i = 0; i < horizontalSplitPane.getDividers().size() - 1; i++) {
+                    // 保存水平 SplitPane 中其他分隔条的位置（排除最后一个）
+                    double[] savedPositions = new double[Math.max(0, horizontalSplitPane.getDividers().size() - 1)];
+                    for (int i = 0; i < savedPositions.length; i++) {
                         savedPositions[i] = horizontalSplitPane.getDividers().get(i).getPosition();
                     }
 
@@ -543,29 +586,20 @@ public class BDContent extends BDControl {
                         rightShow = false;
 
                         if (isAnimationEnabled() && item.tempAnimation) {
-                            rightAnimation = new Timeline(
-                                    new KeyFrame(ANIMATION_DURATION,
-                                            new KeyValue(horizontalSplitPane.getDividers().get(lastDividerIndex).positionProperty(), 1))
-                            );
-                            rightAnimation.setOnFinished(_ -> {
-                                rightSplitPane.getItems().remove(contentNode);
-                                horizontalSplitPane.getItems().remove(rightSplitPane);
-
-                                // 恢复其他分隔条的位置
-                                for (int i = 0; i < Math.min(horizontalSplitPane.getDividers().size(), savedPositions.length); i++) {
-                                    horizontalSplitPane.getDividers().get(i).setPosition(savedPositions[i]);
-                                }
-                            });
+                            rightAnimation = new SidebarAnimation(
+                                    new Timeline(new KeyFrame(ANIMATION_DURATION,
+                                            new KeyValue(horizontalSplitPane.getDividers().get(lastDividerIndex).positionProperty(), 1))),
+                                    () -> {
+                                        rightSplitPane.getItems().remove(contentNode);
+                                        horizontalSplitPane.getItems().remove(rightSplitPane);
+                                        restoreDividerPositions(horizontalSplitPane, savedPositions);
+                                    });
                             rightAnimation.play();
                         } else {
                             setDividerPositionWithoutAnimation(horizontalSplitPane.getDividers().get(lastDividerIndex), 1);
                             rightSplitPane.getItems().remove(contentNode);
                             horizontalSplitPane.getItems().remove(rightSplitPane);
-
-                            // 恢复其他分隔条的位置
-                            for (int i = 0; i < Math.min(horizontalSplitPane.getDividers().size(), savedPositions.length); i++) {
-                                horizontalSplitPane.getDividers().get(i).setPosition(savedPositions[i]);
-                            }
+                            restoreDividerPositions(horizontalSplitPane, savedPositions);
                         }
                     } else {
                         rightSplitPane.getItems().remove(contentNode);
@@ -576,18 +610,30 @@ public class BDContent extends BDControl {
         }
     }
 
+    /**
+     * 把预先保存的分隔条位置写回 SplitPane。
+     * 关闭某个侧边栏会移除一个分隔条，这里按“剩余分隔条数量”取前 N 个位置恢复。
+     */
+    private static void restoreDividerPositions(SplitPane pane, double[] positions) {
+        for (int i = 0; i < Math.min(pane.getDividers().size(), positions.length); i++) {
+            pane.getDividers().get(i).setPosition(positions[i]);
+        }
+    }
+
     void refreshDivider() {
-        if (leftPaneShow)
+        // 记录用户拖拽后的分隔条位置，供下次展开还原。
+        // 每个分支都先校验 flag 与分隔条数量，避免残留状态导致 NoSuchElementException。
+        if (leftPaneShow && !leftSplitPane.getDividers().isEmpty())
             leftPaneDivider = leftSplitPane.getDividers().getFirst().getPosition();
-        if (rightPaneShow)
+        if (rightPaneShow && !rightSplitPane.getDividers().isEmpty())
             rightPaneDivider = rightSplitPane.getDividers().getFirst().getPosition();
-        if (bottomPaneShow)
+        if (bottomPaneShow && !bottomSplitPane.getDividers().isEmpty())
             bottomPaneDivider = bottomSplitPane.getDividers().getFirst().getPosition();
-        if (leftShow)
+        if (leftShow && !horizontalSplitPane.getDividers().isEmpty())
             leftDivider = horizontalSplitPane.getDividers().getFirst().getPosition();
-        if (rightShow)
+        if (rightShow && !horizontalSplitPane.getDividers().isEmpty())
             rightDivider = horizontalSplitPane.getDividers().getLast().getPosition();
-        if (bottomShow)
+        if (bottomShow && !verticalSplitPane.getDividers().isEmpty())
             bottomDivider = verticalSplitPane.getDividers().getFirst().getPosition();
     }
 
@@ -612,20 +658,29 @@ public class BDContent extends BDControl {
         tempDragData = null;
     }
 
+    /** 返回当前通知列表（可直接修改）。 */
     public ObservableList<Notification> getNotifications() {
         return notifications.get();
     }
 
+    /** 通知列表属性。 */
     public SimpleListProperty<Notification> notificationsProperty() {
         return notifications;
     }
 
+    /**
+     * 添加一条通知并置顶显示。若通知未设置关闭回调，会自动绑定“关闭即移除”。
+     *
+     * @param notification 要添加的通知
+     */
     public void addNotification(atlantafx.base.controls.Notification notification) {
+        Objects.requireNonNull(notification, "notification不能为null");
         if (notification.getOnClose() == null)
             notification.setOnClose(_ -> this.removeNotification(notification));
         this.notifications.addFirst(notification);
     }
 
+    /** 移除指定通知。 */
     public boolean removeNotification(Notification notification) {
         return notifications.remove(notification);
     }

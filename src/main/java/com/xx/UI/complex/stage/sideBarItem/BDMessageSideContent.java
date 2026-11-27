@@ -42,11 +42,10 @@ class BDMessageSideContent extends BDSideContent {
         mapping.addListener(() -> {
                     content.getChildren().clear();
 
-                    if (messageItem.messages.isEmpty()){
+                    if (messageItem.messages.isEmpty()) {
                         root.setVisible(false);
                         promptText.setVisible(true);
-                    }
-                    else {
+                    } else {
                         content.getChildren().addAll(messageItem.messages.stream().sorted(((o1, o2) -> o2.getDate().compareTo(o1.getDate()))).toList());
                         root.setVisible(true);
                         promptText.setVisible(false);
@@ -56,6 +55,6 @@ class BDMessageSideContent extends BDSideContent {
                     messageItem.messages.clear();
                     messageItem.setBadge(0);
                 })
-                .bindBidirectional(promptText.textProperty(),messageItem.promptTextProperty());
+                .bindBidirectional(promptText.textProperty(), messageItem.promptTextProperty());
     }
 }

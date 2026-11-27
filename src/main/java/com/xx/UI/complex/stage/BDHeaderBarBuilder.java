@@ -10,6 +10,8 @@ import javafx.scene.layout.*;
 import javafx.scene.paint.Paint;
 import javafx.scene.text.Text;
 
+import java.util.Objects;
+
 /**
  * BDHeaderBar构建器
  * 用于构建具有左右中三个区域的标题栏
@@ -64,7 +66,7 @@ public class BDHeaderBarBuilder {
      * @return 当前构建器实例，支持链式调用
      */
     public BDHeaderBarBuilder addLeading(Node node) {
-        leadingBox.getChildren().add(node);
+        leadingBox.getChildren().add(Objects.requireNonNull(node, "node不能为null"));
         return this;
     }
 
@@ -75,6 +77,7 @@ public class BDHeaderBarBuilder {
      * @return 当前构建器实例，支持链式调用
      */
     public BDHeaderBarBuilder addIcon(ImageView imageView) {
+        Objects.requireNonNull(imageView, "imageView不能为null");
         imageView.getStyleClass().add("bd-header-bar-icon");
         this.icon = imageView;
         return this;
@@ -87,7 +90,7 @@ public class BDHeaderBarBuilder {
      * @return 当前构建器实例，支持链式调用
      */
     public BDHeaderBarBuilder addCenter(Node node) {
-        centerBox.getChildren().add(node);
+        centerBox.getChildren().add(Objects.requireNonNull(node, "node不能为null"));
         return this;
     }
 
@@ -103,18 +106,22 @@ public class BDHeaderBarBuilder {
         this.title.getStyleClass().add("bd-header-bar-title");
         return this;
     }
+
     public BDHeaderBarBuilder addTitle(String title, Util.InitText initText) {
+        Objects.requireNonNull(initText, "initText不能为null");
         this.title = new Text(title);
         this.title.setText(title);
         this.title.getStyleClass().add("bd-header-bar-title");
         initText.initText(this.title);
         return this;
     }
+
     public BDHeaderBarBuilder setTitleFill(Paint color) {
+        if (this.title == null)
+            throw new IllegalStateException("请先调用 addTitle(...) 再设置标题颜色");
         this.title.setFill(color);
         return this;
     }
-
 
 
     /**
@@ -124,7 +131,7 @@ public class BDHeaderBarBuilder {
      * @return 当前构建器实例，支持链式调用
      */
     public BDHeaderBarBuilder addTrailing(Node node) {
-        trailingBox.getChildren().add(node);
+        trailingBox.getChildren().add(Objects.requireNonNull(node, "node不能为null"));
         return this;
     }
 
@@ -145,7 +152,7 @@ public class BDHeaderBarBuilder {
 
     public BDHeaderBarBuilder addMaximizeButton(Node defaultNode, Node pressNode) {
         this.maximizeButton = new BDButton();
-        this.maximizeButton.getStyleClass().addAll("bd-stage-tool-button", styleClass);
+        addToolStyle(this.maximizeButton, styleClass);
         this.maximizeButton.setDefaultGraphic(defaultNode);
         this.maximizeButton.setPressGraphic(pressNode);
         this.maximizeButton.setSelectable(false);
@@ -170,11 +177,11 @@ public class BDHeaderBarBuilder {
 
     public BDHeaderBarBuilder addMinimizeButton(Node defaultNode, Node pressNode) {
         this.minimizeButton = new BDButton();
-        this.minimizeButton.getStyleClass().addAll("bd-stage-tool-button", styleClass);
+        addToolStyle(this.minimizeButton, styleClass);
         this.minimizeButton.setDefaultGraphic(defaultNode);
         this.minimizeButton.setPressGraphic(pressNode);
         this.minimizeButton.setSelectable(false);
-        HeaderBar.setButtonType(minimizeButton, HeaderButtonType.MAXIMIZE);
+        HeaderBar.setButtonType(minimizeButton, HeaderButtonType.ICONIFY);
         return this;
     }
 
@@ -195,16 +202,16 @@ public class BDHeaderBarBuilder {
 
     public BDHeaderBarBuilder addCloseButton(Node defaultNode, Node pressNode) {
         this.closeButton = new BDButton();
-        this.closeButton.getStyleClass().addAll("bd-stage-tool-button", styleClass);
+        addToolStyle(this.closeButton, styleClass);
         this.closeButton.setDefaultGraphic(defaultNode);
         this.closeButton.setPressGraphic(pressNode);
         this.closeButton.setSelectable(false);
-        HeaderBar.setButtonType(closeButton, HeaderButtonType.MAXIMIZE);
+        HeaderBar.setButtonType(closeButton, HeaderButtonType.CLOSE);
         return this;
     }
 
     public BDHeaderBarBuilder setBackFill(Paint paint) {
-        headerBar.setBackground(Background.fill(paint));
+        headerBar.setBackground(Background.fill(Objects.requireNonNull(paint, "paint不能为null")));
         return this;
     }
 
@@ -218,11 +225,16 @@ public class BDHeaderBarBuilder {
      */
     private BDButton createToolButton(String styleClass, BDIcon defaultIcon, BDIcon pressIcon) {
         BDButton button = new BDButton();
-        button.getStyleClass().addAll("bd-stage-tool-button", styleClass);
+        addToolStyle(button, styleClass);
         button.setDefaultGraphic(Util.getImageView(15, defaultIcon));
         button.setPressGraphic(Util.getImageView(15, pressIcon));
         button.setSelectable(false);
         return button;
+    }
+
+    private void addToolStyle(BDButton button, String extraStyleClass) {
+        button.getStyleClass().add("bd-stage-tool-button");
+        if (extraStyleClass != null) button.getStyleClass().add(extraStyleClass);
     }
 
     /**

@@ -8,11 +8,11 @@ import javafx.beans.property.ReadOnlyListProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleListProperty;
 import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
 import javafx.concurrent.Worker;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 public class BDTaskControlCenter extends BDControl {
     final SimpleListProperty<BDProgressContent> contents = new SimpleListProperty<>(FXCollections.observableArrayList());
@@ -30,6 +30,14 @@ public class BDTaskControlCenter extends BDControl {
     }
 
     public void pushTask(BDTask<?> task, boolean pausable, boolean closeable) {
+        Objects.requireNonNull(task, "task不能为null");
+        // 确保所有 UI 操作在 JavaFX 线程
+        if (!Platform.isFxApplicationThread()) {
+            Platform.runLater(() -> pushTask(task, pausable, closeable));
+            return;
+        }
+        // 已完成任务不再加入列表
+        if (task.isDone()) return;
         BDProgressContent content = utilize();
         content.setTask(task);
         content.setPausable(pausable);
@@ -38,13 +46,16 @@ public class BDTaskControlCenter extends BDControl {
 
         // 监听任务状态变化
         tempMapping.addListener(task.stateProperty(), (_, oldState, newState) -> {
-            if (newState.equals(Worker.State.CANCELLED) ||
-                    newState.equals(Worker.State.FAILED) ||
-                    newState.equals(Worker.State.SUCCEEDED)) {
-                // 延迟回收，避免在事件监听过程中修改集合
+            if (newState == Worker.State.CANCELLED ||
+                    newState == Worker.State.FAILED ||
+                    newState == Worker.State.SUCCEEDED) {
                 Platform.runLater(() -> recycle(content));
             }
         });
+        // 监听器注册前任务可能已经完成
+        if (task.isDone()) {
+            Platform.runLater(() -> recycle(content));
+        }
     }
 
     private BDProgressContent utilize() {
@@ -57,28 +68,22 @@ public class BDTaskControlCenter extends BDControl {
         }
     }
 
-    // 回收指定任务
     private void recycle(BDProgressContent contentToRecycle) {
-        // 确保content在contents列表中
+        // 已在 JavaFX 线程
         if (!contents.contains(contentToRecycle)) {
             return;
         }
-
-        // 检查任务状态
         BDTask<?> task = contentToRecycle.getTask();
         if (task != null) {
             Worker.State state = task.getState();
-            if (!state.equals(Worker.State.CANCELLED) &&
-                    !state.equals(Worker.State.FAILED) &&
-                    !state.equals(Worker.State.SUCCEEDED)) {
+            if (state != Worker.State.CANCELLED &&
+                    state != Worker.State.FAILED &&
+                    state != Worker.State.SUCCEEDED) {
                 return;
             }
-            // 清理监听器
             tempMapping.disposeListener(task.stateProperty());
             contentToRecycle.setTask(null);
         }
-
-        // 从contents移除并添加到tempContents
         contents.remove(contentToRecycle);
         tempContents.add(contentToRecycle);
     }

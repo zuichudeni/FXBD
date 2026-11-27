@@ -65,15 +65,16 @@ class BDSideBarSkin extends BDSkin<BDSidebar> {
                             tempMapping1.dispose();
                             control.fronFrontSideBarItems.forEach(item -> {
                                 if (item instanceof BDSideBarItem sideBarItem) {
-                                    tempMapping1.addListener(()->updateBadge(sideBarItem),false,sideBarItem.badgeProperty()
-                                                    ,sideBarItem.layoutBoundsProperty()
-                                                    ,sideBarItem.selectedProperty()
-                                                    ,sideBarItem.parentProperty()
-                                            ,root.layoutBoundsProperty())
-                                            .addDisposeEvent(()->{
-                                                if (!sideBarItem.badgeNode.isNone()) root.getChildren().remove(sideBarItem.badgeNode.get());
+                                    tempMapping1.addListener(() -> updateBadge(sideBarItem), false, sideBarItem.badgeProperty()
+                                                    , sideBarItem.layoutBoundsProperty()
+                                                    , sideBarItem.selectedProperty()
+                                                    , sideBarItem.parentProperty()
+                                                    , root.layoutBoundsProperty())
+                                            .addDisposeEvent(() -> {
+                                                if (!sideBarItem.badgeNode.isNone())
+                                                    root.getChildren().remove(sideBarItem.badgeNode.get());
                                             });
-                                    Platform.runLater(()->updateBadge(sideBarItem));
+                                    Platform.runLater(() -> updateBadge(sideBarItem));
                                 }
                             });
                         }, true,
@@ -87,15 +88,16 @@ class BDSideBarSkin extends BDSkin<BDSidebar> {
                             tempMapping2.dispose();
                             control.fronSideBarItems.forEach(item -> {
                                 if (item instanceof BDSideBarItem sideBarItem) {
-                                    tempMapping2.addListener(()->updateBadge(sideBarItem),false,sideBarItem.badgeProperty(),
+                                    tempMapping2.addListener(() -> updateBadge(sideBarItem), false, sideBarItem.badgeProperty(),
                                                     sideBarItem.layoutBoundsProperty(),
                                                     sideBarItem.selectedProperty(),
                                                     sideBarItem.parentProperty()
-                                            ,root.layoutBoundsProperty())
-                                            .addDisposeEvent(()->{
-                                                if (!sideBarItem.badgeNode.isNone()) root.getChildren().remove(sideBarItem.badgeNode.get());
+                                                    , root.layoutBoundsProperty())
+                                            .addDisposeEvent(() -> {
+                                                if (!sideBarItem.badgeNode.isNone())
+                                                    root.getChildren().remove(sideBarItem.badgeNode.get());
                                             });
-                                    Platform.runLater(()->updateBadge(sideBarItem));
+                                    Platform.runLater(() -> updateBadge(sideBarItem));
                                 }
                             });
                         }, true,
@@ -105,13 +107,14 @@ class BDSideBarSkin extends BDSkin<BDSidebar> {
                             tempMapping3.dispose();
                             control.afterSideBarItems.forEach(item -> {
                                 if (item instanceof BDSideBarItem sideBarItem) {
-                                    tempMapping3.addListener(()->updateBadge(sideBarItem),false,sideBarItem.badgeProperty(),
-                                                    sideBarItem.layoutBoundsProperty(),sideBarItem.selectedProperty(),sideBarItem.parentProperty()
-                                            ,root.layoutBoundsProperty())
-                                            .addDisposeEvent(()->{
-                                                if (!sideBarItem.badgeNode.isNone()) root.getChildren().remove(sideBarItem.badgeNode.get());
+                                    tempMapping3.addListener(() -> updateBadge(sideBarItem), false, sideBarItem.badgeProperty(),
+                                                    sideBarItem.layoutBoundsProperty(), sideBarItem.selectedProperty(), sideBarItem.parentProperty()
+                                                    , root.layoutBoundsProperty())
+                                            .addDisposeEvent(() -> {
+                                                if (!sideBarItem.badgeNode.isNone())
+                                                    root.getChildren().remove(sideBarItem.badgeNode.get());
                                             });
-                                    Platform.runLater(()->updateBadge(sideBarItem));
+                                    Platform.runLater(() -> updateBadge(sideBarItem));
                                 }
                             });
                         }, true,
@@ -153,12 +156,13 @@ class BDSideBarSkin extends BDSkin<BDSidebar> {
             if (!root.getChildren().contains(item.badgeNode.get()))
                 root.getChildren().add(item.badgeNode.get());
             root.layout();
-            root.applyCss();
+            // 注意：不要在这里 applyCss，徽标随属性高频刷新，applyCss 开销很大；
+            // 徽标样式来自主题 CSS，首次进入场景时已应用。
             root.requestLayout();
             Bounds itemLayout = item.localToScene(item.getLayoutBounds());
             Bounds rootLayout = root.localToScene(root.getLayoutBounds());
             item.badgeNode.get().setLayoutX(itemLayout.getMaxX() - rootLayout.getMinX() - item.badgeNode.get().getLayoutBounds().getWidth());
-            item.badgeNode.get().setLayoutY(itemLayout.getMinY() - rootLayout.getMinY() );
+            item.badgeNode.get().setLayoutY(itemLayout.getMinY() - rootLayout.getMinY());
         } else if (!item.badgeNode.isNone()) root.getChildren().remove(item.badgeNode.get());
     }
 }

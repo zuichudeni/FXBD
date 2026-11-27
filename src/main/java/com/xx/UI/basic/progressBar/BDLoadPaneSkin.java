@@ -8,8 +8,6 @@ import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.util.Duration;
 
-import java.sql.RowId;
-
 public class BDLoadPaneSkin extends BDSkin<BDLoadPane> {
     private final Text text;
     private final VBox vbox;
@@ -39,20 +37,25 @@ public class BDLoadPaneSkin extends BDSkin<BDLoadPane> {
                     if (control.getLoadNode() != null)
                         vbox.getChildren().setAll(control.getLoadNode(), text);
                     else vbox.getChildren().setAll(text);
+                    // 是否显示加载层只由 load 决定；loadAnimatable 只控制旋转动画
+                    if (control.isLoad() && control.isLoadAnimatable()) startLoad();
                 }, true, control.loadNodeProperty())
                 .addListener(() -> {
-                    if (control.getLoadAnimatable() && control.isLoad()) startLoad();
+                    if (control.isLoad()) startLoad();
                     else stopLoad();
                 }, true, control.loadProperty(), control.loadAnimatableProperty());
+        mapping.addDisposeEvent(this::stopLoad);
     }
 
     private void startLoad() {
-        root.getChildren().add(vbox);
+        if (!root.getChildren().contains(vbox)) {
+            root.getChildren().add(vbox);
+        }
         vbox.setVisible(true);
         vbox.setManaged(true);
         if (rotateTransition != null) rotateTransition.stop();
         if (control.getLoadNode() != null && control.getLoadAnimatable()) {
-             rotateTransition = new RotateTransition(Duration.millis(900), control.getLoadNode());
+            rotateTransition = new RotateTransition(Duration.millis(900), control.getLoadNode());
             rotateTransition.setFromAngle(0);
             rotateTransition.setToAngle(-360);
             rotateTransition.setCycleCount(-1);

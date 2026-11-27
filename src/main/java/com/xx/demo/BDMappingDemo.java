@@ -1,7 +1,6 @@
 package com.xx.demo;
 
 import com.xx.UI.util.BDMapping;
-import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.value.ChangeListener;
 import javafx.event.EventHandler;
 import javafx.scene.input.MouseEvent;

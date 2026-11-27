@@ -4,7 +4,6 @@ import com.xx.UI.ui.BDIcon;
 import com.xx.UI.util.BDMapping;
 import com.xx.UI.util.Util;
 import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.css.*;
@@ -23,6 +22,7 @@ import java.util.List;
 @SuppressWarnings("unchecked")
 public class BDButton extends Button {
     private static final String CSS_CLASS_NAME = "bd-button";
+    final PseudoClass LOAD = PseudoClass.getPseudoClass("load");
     private final BDMapping mapping = new BDMapping();
     //    默认图标
     private final ObjectProperty<Node> defaultGraphic = new SimpleObjectProperty<>();
@@ -40,7 +40,6 @@ public class BDButton extends Button {
     private final ObjectProperty<Node> loadGraphic = new SimpleObjectProperty<>(Util.getImageView(20, BDIcon.LOADER_A));
     //    加载状态
     private final SimpleBooleanProperty load = new SimpleBooleanProperty(false);
-    final PseudoClass LOAD = PseudoClass.getPseudoClass("load");
     //    默认填充色
     private ObjectProperty<Paint> defaultFill;
     //    悬停填充色
@@ -303,8 +302,17 @@ public class BDButton extends Button {
         loadFillProperty().set(loadFill);
     }
 
-    public Paint getLoadFil() {
+    /** 加载状态背景色。 */
+    public Paint getLoadFill() {
         return loadFillProperty().get();
+    }
+
+    /**
+     * @deprecated 拼写错误，请使用 {@link #getLoadFill()}。
+     */
+    @Deprecated(since = "1.0", forRemoval = false)
+    public Paint getLoadFil() {
+        return getLoadFill();
     }
 
     public ObjectProperty<Paint> loadFillProperty() {
@@ -312,7 +320,7 @@ public class BDButton extends Button {
             this.loadFill = new StyleableObjectProperty<>(Color.web("#E2E2E2")) {
                 @Override
                 public CssMetaData<? extends Styleable, Paint> getCssMetaData() {
-                    return StyleableProperties.SELECTED_PRESSED_FILL;
+                    return StyleableProperties.LOAD_FILL;
                 }
 
 
@@ -367,6 +375,10 @@ public class BDButton extends Button {
 
     public Node getSelectedPressGraphic() {
         return selectedPressGraphic.get();
+    }
+
+    public void setSelectedPressGraphic(Node selectedPressGraphic) {
+        selectedPressGraphicProperty().set(selectedPressGraphic);
     }
 
     public ObjectProperty<Node> selectedPressGraphicProperty() {
@@ -467,7 +479,7 @@ public class BDButton extends Button {
                     return (StyleableProperty<Paint>) bdButton.selectedPressedFillProperty();
                 }
             };
-            LOAD_FILL = new CssMetaData<>("-bd-load-fill", PaintConverter.getInstance(), Color.web("#D8D8D8")) {
+            LOAD_FILL = new CssMetaData<>("-bd-load-fill", PaintConverter.getInstance(), Color.web("#E2E2E2")) {
                 @Override
                 public boolean isSettable(BDButton bdButton) {
                     return bdButton.loadFill == null || !bdButton.loadFill.isBound();

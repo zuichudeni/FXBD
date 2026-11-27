@@ -8,13 +8,13 @@ import com.xx.UI.complex.textArea.view.dataFormat.mark.Mark;
  * 用于存储不同类型的数据块。方便区分渲染。
  */
 public class DataBlock<T extends Enum<?> & Analyse.BDTextEnum<T>, V> {
-//    标示本数据块的类型。
+    //    标示本数据块的类型。
     private final T type;
-//    数据块内容。
+    //    数据块内容。
     private final Segment<V> segment;
-//    补充描述内容。
-    private Mark mark;
     private final Object info;
+    //    补充描述内容。
+    private Mark mark;
 
     public DataBlock(T type, Segment<V> segment, Object info) {
         if (type == null || segment == null) throw new IllegalArgumentException("type or segment can not be null.");

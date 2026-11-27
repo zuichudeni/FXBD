@@ -91,6 +91,6 @@ public class ContentChangeEvent extends EventObject {
         return (BDTextAreaContent) super.getSource();
     }
 
-    public enum ChangeType {INSERT, DELETE, REPLACE}
+    public enum ChangeType {INSERT, DELETE, REPLACE, RESET}
 }
 

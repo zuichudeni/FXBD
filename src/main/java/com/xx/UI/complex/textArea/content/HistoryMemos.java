@@ -40,6 +40,11 @@ public class HistoryMemos implements Serializable {
      */
     public void execute(Command newCommand) {
         Objects.requireNonNull(newCommand, "命令不能为空");
+        // 撤销到起点后历史列表仍保留旧命令；此时的新编辑必须清空 redo 分支，
+        // 否则后续 undo 会对已经撤销过的命令再次 unexecute，造成数据错乱。
+        if (currentActiveCommand == null) {
+            commandHistory.clear();
+        }
         newCommand.execute();
 
         removeFutureRedoCommands();
@@ -121,15 +126,8 @@ public class HistoryMemos implements Serializable {
      */
     public void undo() {
         if (currentActiveCommand == null) return;
-        if (currentActiveCommand instanceof ContentCommand contentCommand) {
-            if (contentCommand instanceof DeleteCommand deleteCommand && !deleteCommand.startCaret.equals(contentCommand.content.getCaretPosition())) {
-                contentCommand.content.setCaretPosition(deleteCommand.startCaret);
-                return;
-            } else if (contentCommand instanceof InsertCommand insertCommand && !insertCommand.endCaret.equals(contentCommand.content.getCaretPosition())) {
-                contentCommand.content.setCaretPosition(insertCommand.endCaret);
-                return;
-            }
-        }
+        // 标准撤销语义：一次 Ctrl+Z 撤销一步，由各 Command.unexecute 恢复光标/选区。
+        // 旧实现会先“把光标移到命令起点”再要求第二次 Ctrl+Z，容易让用户以为撤销失效。
         currentActiveCommand.unexecute();
         if (hasPreviousCommand()) moveToPreviousCommand();
         else currentActiveCommand = null;

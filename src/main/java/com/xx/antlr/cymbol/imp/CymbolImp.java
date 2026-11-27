@@ -9,10 +9,11 @@ import java.util.Set;
 
 public class CymbolImp extends cymbolBaseListener {
     Set<String> nodes = new OrderedHashSet<>();
-    MultiMap<String,String> edges = new MultiMap<>();
+    MultiMap<String, String> edges = new MultiMap<>();
     private String currentFunction = null;
-    public void edge(String source,String target){
-        edges.map(source,target);
+
+    public void edge(String source, String target) {
+        edges.map(source, target);
     }
 
     public Set<String> getNodes() {
@@ -32,7 +33,7 @@ public class CymbolImp extends cymbolBaseListener {
 
     @Override
     public void exitCall(cymbolParser.CallContext ctx) {
-        edge(currentFunction,ctx.ID().getText());
+        edge(currentFunction, ctx.ID().getText());
         super.exitCall(ctx);
     }
 }

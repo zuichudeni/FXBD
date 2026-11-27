@@ -13,7 +13,10 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /*
- * BDContent 的侧边内容栏
+ * BDContent 的侧边内容栏。
+ *
+ * <p>一个 BDSideBarItem 关联一个 BDSideContent：既可作为侧边栏展开后的内容，
+ * 也可通过“独立成窗”按钮（dock）弹出为单独窗口。</p>
  * */
 public class BDSideContent extends BDControl {
     final VBox rootPane = new VBox();
@@ -40,10 +43,32 @@ public class BDSideContent extends BDControl {
                 .addEventHandler(dock, ActionEvent.ACTION, _ -> item.windowClose());
     }
 
+    /**
+     * 添加前置节点（历史命名 {@code addFronNodeItem} 的规范别名）。
+     *
+     * @param node 要添加到标题前置区域的节点
+     * @return 是否添加成功
+     */
+    public boolean addPreNodeItem(Node node) {
+        return fronNodeItems.add(node);
+    }
+
+    /**
+     * 添加前置节点。保留旧命名以兼容已有代码，新代码请使用 {@link #addPreNodeItem(Node)}。
+     *
+     * @param node 要添加到标题前置区域的节点
+     * @return 是否添加成功
+     */
     public boolean addFronNodeItem(Node node) {
         return fronNodeItems.add(node);
     }
 
+    /**
+     * 添加后置节点。
+     *
+     * @param node 要添加到标题后置区域的节点
+     * @return 是否添加成功
+     */
     public boolean addAfterNodeItem(Node node) {
         return afterNodeItems.add(node);
     }
@@ -85,6 +110,11 @@ public class BDSideContent extends BDControl {
     }
 
     public boolean getShow() {
+        return show.get();
+    }
+
+    /** 侧边内容后置节点（隐藏按钮等）是否显示。 */
+    public boolean isShow() {
         return show.get();
     }
 

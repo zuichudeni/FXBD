@@ -11,15 +11,16 @@ import java.util.List;
  */
 public class BDTokenEntry<T extends Enum<?> & Analyse.BDTextEnum<T>> implements Comparable<BDTokenEntry<T>> {
     private final T type;
+    private final Object info;
     //    前闭后开
     private int start;
     private int end;
-    private final Object info;
 
-    public BDTokenEntry(int start, int end, T type,Object info) {
+    public BDTokenEntry(int start, int end, T type, Object info) {
         if (start < 0) throw new IllegalArgumentException("起始位置：%d不能小于0".formatted(start));
         if (end < 0) throw new IllegalArgumentException("结束位置：%d不能小于0".formatted(end));
-        if (start > end) throw new IllegalArgumentException("起始位置：%d不能大于或等于结束位置：%d".formatted(start, end));
+        if (start > end)
+            throw new IllegalArgumentException("起始位置：%d不能大于或等于结束位置：%d".formatted(start, end));
         if (type == null) throw new IllegalArgumentException("类型不能为空");
         this.start = start;
         this.end = end;
@@ -39,8 +40,8 @@ public class BDTokenEntry<T extends Enum<?> & Analyse.BDTextEnum<T>> implements 
         } else if (end == this.end) {
             this.end = start;
         } else {
-            BDTokenEntry<T> prevToken = new BDTokenEntry<>(this.start, start, this.type,info);
-            BDTokenEntry<T> nextToken = new BDTokenEntry<>(end, this.end, this.type,info);
+            BDTokenEntry<T> prevToken = new BDTokenEntry<>(this.start, start, this.type, info);
+            BDTokenEntry<T> nextToken = new BDTokenEntry<>(end, this.end, this.type, info);
             tokenEntryList.removeTokenEntry(this);
             tokenEntryList.addTokenEntry(prevToken);
             tokenEntryList.addTokenEntry(nextToken);
@@ -63,8 +64,8 @@ public class BDTokenEntry<T extends Enum<?> & Analyse.BDTextEnum<T>> implements 
         return info;
     }
 
-    public List<DataBlock<T, ? >> transferToDataBlock(Paragraph paragraph) {
-        List<DataBlock<T, ? >> blocks = new ArrayList<>();
+    public List<DataBlock<T, ?>> transferToDataBlock(Paragraph paragraph) {
+        List<DataBlock<T, ?>> blocks = new ArrayList<>();
         for (Segment<?> segment : paragraph.getParagraph(start, end).getSegments()) {
             blocks.add(new DataBlock<>(type, segment, info));
         }
@@ -73,8 +74,8 @@ public class BDTokenEntry<T extends Enum<?> & Analyse.BDTextEnum<T>> implements 
 
     @Override
     public int compareTo(BDTokenEntry<T> o) {
-        if (this.start < o.end && o.start < this.end)
-            throw new IllegalArgumentException("两个token不能有交集,entry1: %s, entry2: %s".formatted(this, o));
+        // 排序比较器必须保持全序：重叠由 addTokenEntry/marg 负责切片，
+        // 这里不能抛异常，否则会在 FX 渲染线程直接中断排序。
         return Integer.compare(this.start, o.start);
     }
 

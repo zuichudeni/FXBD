@@ -1,17 +1,16 @@
 import com.xx.UI.complex.textArea.content.segment.Paragraph;
-import com.xx.antlr.CSV.imp.CsvListenerImp;
-import com.xx.antlr.CSV.lexer.CSVLexer;
-
 import com.xx.UI.complex.textArea.view.dataFormat.example.java.JavaImp.BlockEnumJava;
 import com.xx.UI.complex.textArea.view.dataFormat.example.java.lexer.Java20Lexer;
-import com.xx.antlr.Json.imp.JsonListenerImp;
-import com.xx.antlr.Json.lexer.JSONLexer;
+import com.xx.antlr.CSV.imp.CsvListenerImp;
+import com.xx.antlr.CSV.lexer.CSVLexer;
 import com.xx.antlr.CSV.parser.CSVParser;
 import com.xx.antlr.Data.lexer.DataLexer;
 import com.xx.antlr.Data.parser.DataParser;
 import com.xx.antlr.Expr.ExprImp.EvalVisitor;
 import com.xx.antlr.Expr.lexer.ExprLexer;
 import com.xx.antlr.Expr.parser.ExprParser;
+import com.xx.antlr.Json.imp.JsonListenerImp;
+import com.xx.antlr.Json.lexer.JSONLexer;
 import com.xx.antlr.Json.parser.JSONParser;
 import com.xx.antlr.Rows.lexer.RowsLexer;
 import com.xx.antlr.Rows.parser.RowsParser;
@@ -133,6 +132,7 @@ public class TestAntlr {
                     token.getLine() + ":" + token.getCharPositionInLine() + "]");
         }
     }
+
     @Test
     public void testJavaLexer() throws IOException {
         CharStream input = CharStreams.fromFileName("src/main/java/com/xx/UI/complex/textArea/view/BDTextCell.java");
@@ -156,6 +156,7 @@ public class TestAntlr {
         }
 
     }
+
     @Test
     public void csv() throws IOException {
         CharStream input = CharStreams.fromFileName("src/main/java/com/xx/antlr/CSV/t.csv");
@@ -169,6 +170,7 @@ public class TestAntlr {
         walker.walk(listener, tree);
         System.out.println(listener.getRows());
     }
+
     @Test
     public void json() throws IOException {
         CharStream input = CharStreams.fromFileName("src/main/java/com/xx/Json/t.json");
@@ -179,10 +181,11 @@ public class TestAntlr {
 
         ParseTreeWalker walker = new ParseTreeWalker();
         JsonListenerImp listener = new JsonListenerImp();
-        walker.walk(listener,tree);
+        walker.walk(listener, tree);
         System.out.println(listener.getXML(tree));
 
     }
+
     @Test
     public void propertyFile() throws IOException {
         CharStream input = CharStreams.fromFileName("src/main/java/com/xx/property/lexer/t.text");
@@ -195,13 +198,14 @@ public class TestAntlr {
 //        监听器
         ParseTreeWalker walker = new ParseTreeWalker();
         ProperFileListenerImp imp = new ProperFileListenerImp();
-        walker.walk(imp,tree);
+        walker.walk(imp, tree);
         System.out.println(imp.getProps());
 //        访问器
         ProperFileVisitorImp visitor = new ProperFileVisitorImp();
         visitor.visit(tree);
         System.out.println(visitor.getProps());
     }
+
     @Test
     public void cymbol() throws IOException {
         CharStream input = CharStreams.fromFileName("src/main/java/com/xx/cymbol/t.cymbol");
@@ -213,12 +217,12 @@ public class TestAntlr {
 
         ParseTreeWalker walker = new ParseTreeWalker();
         CymbolImp listener = new CymbolImp();
-        walker.walk(listener,tree);
+        walker.walk(listener, tree);
         System.out.println(listener.getEdges());
     }
 
     @Test
-    public void paragraph(){
+    public void paragraph() {
         Paragraph paragraph = new Paragraph();
         paragraph.appendString("Hello, world!");
         paragraph.appendString("This is a test.");

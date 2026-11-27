@@ -1,19 +1,13 @@
 module FXBD {
+    requires transitive javafx.base;
+    requires transitive javafx.controls;
+    requires transitive javafx.graphics;
+    requires transitive javafx.fxml;
+    requires transitive com.dlsc.fxmlkit;
+    requires transitive atlantafx.base;
     requires antlr4;
-    requires javafx.base;
-    requires javafx.controls;
-    requires javafx.graphics;
     requires org.antlr.antlr4.runtime;
-    requires java.desktop;
-    requires com.ibm.icu;
-    requires java.naming;
-    requires java.management;
-    requires com.dlsc.fxmlkit;
-    requires javafx.fxml;
-    requires java.sql;
-    requires atlantafx.base;
-
-
+    requires java.logging;
     exports com.xx.UI.basic.progressBar;
     exports com.xx.UI.complex.textArea.view.dataFormat.example.java.lexer;
     exports com.xx.UI.complex.textArea.view.dataFormat.example.java.JavaImp;
@@ -29,14 +23,20 @@ module FXBD {
     exports com.xx.UI.complex.textArea.view.dataFormat.symbolTable.symbol;
     exports com.xx.UI.complex.textArea.view.dataFormat.symbolTable.type;
     exports com.xx.UI.complex.search;
-
-    opens com.xx to javafx.graphics;
     exports com.xx.UI.complex.textArea.content.listener;
     exports com.xx.UI.complex.textArea.view.dataFormat.example.java;
     exports com.xx.UI.complex.textArea.view.dataFormat.mark;
     exports com.xx.UI.complex.textArea.view.dataFormat.analyse;
+    exports com.xx.UI.complex.textArea.view.dataFormat.filetype;
+    exports com.xx.UI.complex.textArea.view.dataFormat.filetype.common;
     exports com.xx.UI.complex.textArea.view.dataFormat.example.regex;
-
     exports com.xx.UI.complex.BDTabPane;
     exports com.xx.demo;
+    exports com.xx.UI.complex.stage;
+    exports com.xx.UI.complex.stage.sideBarItem;
+    exports com.xx.UI.complex.tree;
+    exports com.xx.UI.complex.list;
+    exports com.xx.UI.complex.table;
+    exports com.xx.UI.complex.search.simple;
+    exports com.xx.UI.complex.search.simple.box;
 }

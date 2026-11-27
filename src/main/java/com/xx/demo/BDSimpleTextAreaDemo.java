@@ -22,24 +22,6 @@ import javafx.stage.Stage;
  */
 public class BDSimpleTextAreaDemo extends Application {
 
-    /**
-     * 自定义文本样式枚举。
-     */
-    enum testType implements Analyse.BDTextEnum<testType> {
-        UNDEFINED,
-        STYLE_1,
-        STYLE_2,
-        STYLE_3,
-        STYLE_4,
-        STYLE_5,
-        STYLE_6;
-
-        @Override
-        public testType undefinedType() {
-            return UNDEFINED;
-        }
-    }
-
     @Override
     public void start(Stage stage) {
         // 启用开发模式并加载样式表
@@ -57,7 +39,7 @@ public class BDSimpleTextAreaDemo extends Application {
         factory.append("【STYLE_3】蓝色文字 + 灰色背景 \n", testType.STYLE_3);
         factory.append("【STYLE_4】紫色加粗文字 + 圆点边框 \n", testType.STYLE_4);
         factory.append("【STYLE_5】橙色文字 + 淡黄色背景 + 虚线边框 + 左侧标记（不同内容）\n", testType.STYLE_5);
-        factory.insert(20,"【STYLE_6】棕色文字 + 双线边框 + 右侧标记（带颜色）\n", testType.STYLE_6);
+        factory.insert(20, "【STYLE_6】棕色文字 + 双线边框 + 右侧标记（带颜色）\n", testType.STYLE_6);
 
         // ========== 为各样式设置渲染规则 ==========
 
@@ -179,6 +161,24 @@ public class BDSimpleTextAreaDemo extends Application {
         stage.setTitle("BDTextArea 多样式测试");
         stage.setScene(scene);
         stage.show();
+    }
+
+    /**
+     * 自定义文本样式枚举。
+     */
+    enum testType implements Analyse.BDTextEnum<testType> {
+        UNDEFINED,
+        STYLE_1,
+        STYLE_2,
+        STYLE_3,
+        STYLE_4,
+        STYLE_5,
+        STYLE_6;
+
+        @Override
+        public testType undefinedType() {
+            return UNDEFINED;
+        }
     }
 
 }

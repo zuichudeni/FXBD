@@ -17,7 +17,10 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /*
- * BDContent 的侧边栏
+ * BDContent 的侧边栏。
+ *
+ * <p>每个方向（LEFT/RIGHT/TOP/BOTTOM）最多有一个 BDSidebar。侧边栏内部又分为
+ * “前置(fronFront) / 前置(fron) / 后置(after)”三组节点，用于在拖拽时计算插入位置。</p>
  * */
 class BDSidebar extends BDControl {
     public static final DataFormat BD_SIDE_BAR_FORMAT = new DataFormat("BD_SIDE_BAR_FORMAT");
@@ -40,13 +43,14 @@ class BDSidebar extends BDControl {
             separator = new Separator();
     }
 
-    final List<BDSideBarItem> getItems(){
+    final List<BDSideBarItem> getItems() {
         List<BDSideBarItem> items = new ArrayList<>();
-        fronFrontSideBarItems.stream().filter(item->item instanceof BDSideBarItem).forEach(item->items.add((BDSideBarItem) item));
-        fronSideBarItems.stream().filter(item->item instanceof BDSideBarItem).forEach(item->items.add((BDSideBarItem) item));
-        afterSideBarItems.stream().filter(item->item instanceof BDSideBarItem).forEach(item->items.add((BDSideBarItem) item));
+        fronFrontSideBarItems.stream().filter(item -> item instanceof BDSideBarItem).forEach(item -> items.add((BDSideBarItem) item));
+        fronSideBarItems.stream().filter(item -> item instanceof BDSideBarItem).forEach(item -> items.add((BDSideBarItem) item));
+        afterSideBarItems.stream().filter(item -> item instanceof BDSideBarItem).forEach(item -> items.add((BDSideBarItem) item));
         return items;
     }
+
     final BDDragData calculateDragData(double sceneY) {
 //        fronFront 区域
         for (int i = 0; i < fronFrontSideBarItems.size(); i++) {
@@ -172,7 +176,7 @@ class BDSidebar extends BDControl {
         // 确定目标列表
         switch (direction) {
             case LEFT, RIGHT -> {
-                if (inSequence.equals(BDInSequence.FRONT)) {
+                if (inSequence == BDInSequence.FRONT) {
                     targetList = fronFrontSideBarItems;
                 } else {
                     targetList = fronSideBarItems;
@@ -181,7 +185,7 @@ class BDSidebar extends BDControl {
             case BOTTOM -> targetList = afterSideBarItems;
         }
 
-        if (targetList == null) {
+        if (targetList == null || inSequence == null) {
             return -1;
         }
 
@@ -215,7 +219,7 @@ class BDSidebar extends BDControl {
         }
 
         // 添加到目标列表的新位置
-        if (index > targetList.size()) index = targetList.size();
+        index = Math.max(0, Math.min(index, targetList.size()));
         targetList.add(index, item);
         if (item instanceof BDSideBarItem item1)
             item1.oldIndex = index;
@@ -241,27 +245,29 @@ class BDSidebar extends BDControl {
             if (sideBarItem.stage.get() == null) {
                 content.closeSidebar(sideBarItem);
                 Stage stage = sideBarItem.windowShow();
-                stage.initOwner(this.getScene().getWindow());
+                if (getScene() != null && getScene().getWindow() != null) {
+                    stage.initOwner(getScene().getWindow());
+                }
                 stage.show();
             } else sideBarItem.stage.get().show();
         } else {
             switch (sideBarItem.getDirection()) {
                 case LEFT, RIGHT -> {
                     if (sideBarItem.getInSequence().equals(BDInSequence.FRONT)) fronFrontSideBarItems.forEach(node -> {
-                        if (node != sideBarItem && node instanceof BDSideBarItem item && !item.isWindowOpen() && item.getDirection().equals(sideBarItem.getDirection()) && item.getInSequence().equals(item.getInSequence()) && item.isSelected()) {
+                        if (node != sideBarItem && node instanceof BDSideBarItem item && !item.isWindowOpen() && item.getDirection().equals(sideBarItem.getDirection()) && item.getInSequence().equals(sideBarItem.getInSequence()) && item.isSelected()) {
                             b.set(false);
                             item.setSelected(false);
                         }
                     });
                     else fronSideBarItems.forEach(node -> {
-                        if (node != sideBarItem && node instanceof BDSideBarItem item && !item.isWindowOpen() && item.getDirection().equals(sideBarItem.getDirection()) && item.getInSequence().equals(item.getInSequence()) && item.isSelected()) {
+                        if (node != sideBarItem && node instanceof BDSideBarItem item && !item.isWindowOpen() && item.getDirection().equals(sideBarItem.getDirection()) && item.getInSequence().equals(sideBarItem.getInSequence()) && item.isSelected()) {
                             b.set(false);
                             item.setSelected(false);
                         }
                     });
                 }
                 case BOTTOM -> afterSideBarItems.forEach(node -> {
-                    if (node != sideBarItem && node instanceof BDSideBarItem item && !item.isWindowOpen() && item.getDirection().equals(sideBarItem.getDirection()) && item.getInSequence().equals(item.getInSequence()) && item.isSelected()) {
+                    if (node != sideBarItem && node instanceof BDSideBarItem item && !item.isWindowOpen() && item.getDirection().equals(sideBarItem.getDirection()) && item.getInSequence().equals(sideBarItem.getInSequence()) && item.isSelected()) {
                         b.set(false);
                         item.setSelected(false);
                     }

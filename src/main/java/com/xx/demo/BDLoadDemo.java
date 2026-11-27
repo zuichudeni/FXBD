@@ -38,18 +38,18 @@ public class BDLoadDemo extends Application {
         insertTask.setSelectable(false);
 
         BDMapping tempMapping = new BDMapping();
-        mapping.bindProperty(loadPane.loadProperty(),insertTask.loadProperty())
+        mapping.bindProperty(loadPane.loadProperty(), insertTask.loadProperty())
                 .addEventHandler(insertTask, ActionEvent.ACTION, _ -> {
-            BDTask<String> task = getSimpleTask();
-            insertTask.setLoad(true);
-            tempMapping.addEventHandler(task, WorkerStateEvent.WORKER_STATE_SUCCEEDED, _ ->
-                    tempMapping.dispose()).addDisposeEvent(() -> {
-                if (!task.getState().equals(Worker.State.SUCCEEDED)) task.cancel();
-                insertTask.setLoad(false);
-            });
-            task.setOnSucceeded(_ -> insertTask.setLoad(false));
-            progressContent.setTask(task);
-        });
+                    BDTask<String> task = getSimpleTask();
+                    insertTask.setLoad(true);
+                    tempMapping.addEventHandler(task, WorkerStateEvent.WORKER_STATE_SUCCEEDED, _ ->
+                            tempMapping.dispose()).addDisposeEvent(() -> {
+                        if (!task.getState().equals(Worker.State.SUCCEEDED)) task.cancel();
+                        insertTask.setLoad(false);
+                    });
+                    task.setOnSucceeded(_ -> insertTask.setLoad(false));
+                    progressContent.setTask(task);
+                });
         BDButton cleanTask = new BDButton("移除任务", Util.getImageView(20, BDIcon.CLEAR_CASH_DARK));
         cleanTask.setSelectable(false);
         mapping.addEventHandler(cleanTask, ActionEvent.ACTION, _ -> {
@@ -59,7 +59,6 @@ public class BDLoadDemo extends Application {
         buttonGroup.getChildren().addAll(insertTask, Util.getHBoxSpring(), cleanTask);
         progress.getChildren().addAll(progressContent, Util.getVBoxSpring(), buttonGroup);
         progress.setPadding(new Insets(20));
-
 
 
         Scene scene = new Scene(loadPane, 600, 400);

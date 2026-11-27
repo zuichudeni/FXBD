@@ -3,7 +3,6 @@ package com.xx.demo;
 import atlantafx.base.controls.Notification;
 import atlantafx.base.layout.InputGroup;
 import atlantafx.base.theme.Styles;
-import atlantafx.base.util.Animations;
 import com.dlsc.fxmlkit.fxml.FxmlKit;
 import com.xx.UI.basic.button.BDButton;
 import com.xx.UI.basic.progressBar.BDTask;
@@ -17,8 +16,8 @@ import com.xx.UI.complex.stage.sideBarItem.BDMessageItem;
 import com.xx.UI.complex.textArea.content.segment.NodeSegment;
 import com.xx.UI.complex.textArea.view.BDTextArea;
 import com.xx.UI.complex.textArea.view.BDTextAreaSearch;
-import com.xx.UI.complex.textArea.view.dataFormat.example.java.BDJavaTextInitFactory;
-import com.xx.UI.complex.textArea.view.dataFormat.example.json.BDJsonTextInitFactory;
+import com.xx.UI.complex.textArea.view.dataFormat.filetype.BDTextFileType;
+import com.xx.UI.complex.textArea.view.dataFormat.filetype.BDTextFileTypes;
 import com.xx.UI.ui.BDIcon;
 import com.xx.UI.util.BDMapping;
 import com.xx.UI.util.Util;
@@ -33,6 +32,7 @@ import javafx.scene.text.Text;
 import javafx.stage.Stage;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
@@ -129,13 +129,13 @@ public class BDStageDemo extends Application {
                     .addAfterActionNode(ok)
                     .setDialogType(styleSelect.getSelectionModel().getSelectedItem());
             if (expandAble.isSelected()) bdDialog.setExpandContent(new Text("我是被隐藏起来的text expand content"));
-            Stage stage = bdDialog.build(sideContent,true);
+            Stage stage = bdDialog.build(sideContent, true);
             globalMapping.addEventHandler(ok, ActionEvent.ACTION, _ -> stage.close());
             stage.setAlwaysOnTop(true);
             stage.show();
             message.pushMessage(new BDMessage<>(bdDialog.getDialogType(), "dialog启动", new Date(), "启动弹窗成功（弹窗类型：%s,是否有填充内容%s）".formatted(bdDialog.getDialogType(), expandAble.isSelected())));
         });
-sideContent.addAfterNodeItem(new Button("test"));
+        sideContent.addAfterNodeItem(new Button("test"));
         HBox root = new HBox(20, new VBox(20,
                 new HBox(20, new InputGroup(new Text("弹窗类型"), styleSelect),
                         expandAble), build));
@@ -173,10 +173,10 @@ sideContent.addAfterNodeItem(new Button("test"));
         globalMapping.addEventHandler(insertTask1, ActionEvent.ACTION, _ -> {
             BDTask<String> task = getSimpleTask();
             controlCenter.pushTask(task, true, true);
-            var ntf = new Notification("任务启动",Util.getImageView(25,BDIcon.TASK));
+            var ntf = new Notification("任务启动", Util.getImageView(25, BDIcon.TASK));
             ntf.getStyleClass().add(Styles.ELEVATED_1);
             var noBtn = new Button("关闭");
-            noBtn.setOnAction(_-> task.cancel());
+            noBtn.setOnAction(_ -> task.cancel());
             ntf.setPrimaryActions(noBtn);
             ntf.setSecondaryActions(
                     new MenuItem("任务设置"),
@@ -184,7 +184,7 @@ sideContent.addAfterNodeItem(new Button("test"));
             );
             content.addNotification(ntf);
         });
-        return new BDSideBarItem("任务","Ctrl+Alt+Enter", Util.getImageView(25, BDIcon.RUN), Util.getImageView(25, BDIcon.RUN_DARK), BDDirection.BOTTOM, BDInSequence.FRONT, taskControl);
+        return new BDSideBarItem("任务", "Ctrl+Alt+Enter", Util.getImageView(25, BDIcon.RUN), Util.getImageView(25, BDIcon.RUN_DARK), BDDirection.BOTTOM, BDInSequence.FRONT, taskControl);
     }
 
     private BDTask<String> getSimpleTask() {
@@ -208,21 +208,21 @@ sideContent.addAfterNodeItem(new Button("test"));
             protected void succeeded() {
                 super.succeeded();
                 updateMessage("更新成功");
-                message.pushMessage(new BDMessage<>(BDDialog.BD_DIALOG_TYPE.SUCCESS,"任务完成",new Date(),"任务执行成功。"));
+                message.pushMessage(new BDMessage<>(BDDialog.BD_DIALOG_TYPE.SUCCESS, "任务完成", new Date(), "任务执行成功。"));
             }
 
             @Override
             protected void cancelled() {
                 super.cancelled();
                 updateMessage("取消任务");
-                message.pushMessage(new BDMessage<>(BDDialog.BD_DIALOG_TYPE.INFORMATION,"任务取消",new Date(),"任务取消成功。"));
+                message.pushMessage(new BDMessage<>(BDDialog.BD_DIALOG_TYPE.INFORMATION, "任务取消", new Date(), "任务取消成功。"));
             }
 
             @Override
             protected void failed() {
                 super.failed();
                 updateMessage("任务执行失败");
-                message.pushMessage(new BDMessage<>(BDDialog.BD_DIALOG_TYPE.ERROR,"任务异常",new Date(),"任务执行失败！"));
+                message.pushMessage(new BDMessage<>(BDDialog.BD_DIALOG_TYPE.ERROR, "任务异常", new Date(), "任务执行失败！"));
             }
         };
         new Thread(task).start();
@@ -425,6 +425,39 @@ sideContent.addAfterNodeItem(new Button("test"));
                 rootTabItem.addTab(createFileTab(jsonPath));
             }
 
+            // 新增文件类型：XML / Markdown / SQL / Python
+            Path pomPath = Util.getPath("pom.xml");
+            if (Files.exists(pomPath)) {
+                rootTabItem.addTab(createFileTab(pomPath));
+            }
+            Path readmePath = Util.getPath("README.md");
+            if (Files.exists(readmePath)) {
+                rootTabItem.addTab(createFileTab(readmePath));
+            }
+            rootTabItem.addTab(createDemoTab("SQL 示例", "demo.sql", """
+                    -- 用户与订单统计
+                    SELECT u.id, u.name, COUNT(o.id) AS order_count
+                    FROM users u
+                    LEFT JOIN orders o ON o.user_id = u.id
+                    WHERE u.status = 'ACTIVE'
+                    GROUP BY u.id, u.name
+                    HAVING COUNT(o.id) > 0
+                    ORDER BY order_count DESC;
+                    """));
+            rootTabItem.addTab(createDemoTab("Python 示例", "demo.py", """
+                    from dataclasses import dataclass
+
+                    @dataclass
+                    class Task:
+                        title: str
+                        done: bool = False
+
+                    def summarize(tasks: list[Task]) -> str:
+                        # 统计已完成任务
+                        finished = sum(1 for task in tasks if task.done)
+                        return f"{finished}/{len(tasks)} tasks finished"
+                    """));
+
             // 添加其他示例标签页
             rootTabItem.addTab(createDemoTab("BDMapping示例", BDMappingDemo.class.getSimpleName() + ".java", """
                     package com.xx.demo;
@@ -566,8 +599,8 @@ sideContent.addAfterNodeItem(new Button("test"));
     private BDTextArea initBookmarkTextArea() {
         BDTextArea area = new BDTextArea();
 
-        // 设置JSON语法高亮
-        area.setTextInitFactory(new BDJsonTextInitFactory(area));
+        // 设置 JSON 语法高亮
+        area.setFileType(BDTextFileType.JSON);
 
         area.appendText("""
                 {
@@ -636,25 +669,15 @@ sideContent.addAfterNodeItem(new Button("test"));
      * 创建文件标签页
      */
     private BDTab createFileTab(Path path) {
+        BDTextFileType fileType = BDTextFileTypes.detect(path);
         BDTab tab = new BDTab(path.getFileName().toString());
-
-        // 设置图标
-        String fileName = path.toString();
-        BDIcon icon = fileName.endsWith(".java") ? BDIcon.JAVA : fileName.endsWith(".json") ? BDIcon.JSON : fileName.endsWith(".xml") ? BDIcon.XML : BDIcon.FILE_UNREAD;
-        tab.setGraphic(Util.getImageView(20, icon));
+        tab.setGraphic(Util.getImageView(20, iconFor(fileType)));
 
         try {
-            // 读取文件内容
-            String content = Files.readString(path);
-            BDTextArea textArea = new BDTextArea();
-            textArea.insertText(0, content);
-
-            // 设置语法高亮
-            if (fileName.endsWith(".java")) {
-                textArea.setTextInitFactory(new BDJavaTextInitFactory(textArea));
-            } else if (fileName.endsWith(".json")) {
-                textArea.setTextInitFactory(new BDJsonTextInitFactory(textArea));
-            }
+            // 读取文件内容（UTF-8），由 BDTextArea 统一识别类型、配置高亮
+            String content = Files.readString(path, StandardCharsets.UTF_8);
+            BDTextArea textArea = new BDTextArea(content);
+            textArea.setFileType(fileType);
 
             // 添加搜索功能
             BDTextAreaSearch search = new BDTextAreaSearch(textArea);
@@ -675,24 +698,42 @@ sideContent.addAfterNodeItem(new Button("test"));
      * 创建示例标签页
      */
     private BDTab createDemoTab(String title, String fileName, String content) {
+        BDTextFileType fileType = BDTextFileTypes.detect(fileName);
         BDTab tab = new BDTab(title);
-        tab.setGraphic(Util.getImageView(20, BDIcon.CLASS));
+        tab.setGraphic(Util.getImageView(20, iconFor(fileType)));
 
-        BDTextArea textArea = new BDTextArea();
-        textArea.insertText(0, content);
-
-        // 根据文件类型设置语法高亮
-        if (fileName.endsWith(".java")) {
-            textArea.setTextInitFactory(new BDJavaTextInitFactory(textArea));
-        } else if (fileName.endsWith(".json")) {
-            textArea.setTextInitFactory(new BDJsonTextInitFactory(textArea));
-        }
+        BDTextArea textArea = new BDTextArea(content);
+        textArea.setFileType(fileType);
 
         BDTextAreaSearch search = new BDTextAreaSearch(textArea);
         tab.setContent(search);
         tab.getMapping().addChildren(search.getMapping());
 
         return tab;
+    }
+
+    /**
+     * 文件类型对应的图标。没有专属图标的类型回退到文本图标。
+     */
+    private BDIcon iconFor(BDTextFileType fileType) {
+        return switch (fileType) {
+            case JAVA -> BDIcon.JAVA;
+            case JSON -> BDIcon.JSON;
+            case XML, HTML -> BDIcon.XML;
+            case SQL -> BDIcon.SQL;
+            case YAML -> BDIcon.YAML;
+            case CSS -> BDIcon.CSS;
+            case PROPERTIES, INI, TOML -> BDIcon.PROPERTIES;
+            case CSV -> BDIcon.CSV;
+            case SHELL, BATCH -> BDIcon.SHELL;
+            case C -> BDIcon.C;
+            case CPP -> BDIcon.CPP;
+            case PHP -> BDIcon.PHP;
+            case GO -> BDIcon.GO;
+            case MARKDOWN, PYTHON, JAVASCRIPT, TYPESCRIPT, RUST, KOTLIN, RUBY, LUA, LOG, DIFF, PLAIN ->
+                    BDIcon.TEXT;
+            default -> BDIcon.TEXT;
+        };
     }
 
     @Override

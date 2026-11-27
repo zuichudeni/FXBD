@@ -7,6 +7,8 @@ import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleStringProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
 
 import java.util.*;
@@ -25,6 +27,15 @@ public class BDSearchBox extends BDControl {
     final BDSearchPane searchPane;
     private final SimpleBooleanProperty searchCase = new SimpleBooleanProperty(false);
     private final SimpleBooleanProperty searchRegex = new SimpleBooleanProperty(false);
+    /** 是否只匹配完整单词。 */
+    private final SimpleBooleanProperty wholeWord = new SimpleBooleanProperty(false);
+    /** 后台搜索是否正在进行。 */
+    private final SimpleBooleanProperty searching = new SimpleBooleanProperty(false);
+    /** 搜索错误信息（例如非法正则）；空字符串表示无错误。 */
+    private final SimpleStringProperty searchError = new SimpleStringProperty("");
+    /** 最近搜索/替换记录，供搜索框历史菜单使用。 */
+    private final ObservableList<String> searchHistory = FXCollections.observableArrayList();
+    private final ObservableList<String> replaceHistory = FXCollections.observableArrayList();
     private final SimpleBooleanProperty retract = new SimpleBooleanProperty(true);
     // 存储搜索片段，key为行号，value为该行搜索结果,目的是为了cell渲染
     private final Map<Integer, List<SearchResult>> searchResults = new HashMap<>();
@@ -35,8 +46,13 @@ public class BDSearchBox extends BDControl {
     private final SimpleStringProperty searchText = new SimpleStringProperty();
     private final SimpleBooleanProperty searchSelected = new SimpleBooleanProperty(false);
     private final ScheduledExecutorService scheduler;
+    /** 单线程搜索执行器，避免每次按键都创建新线程。 */
+    private final ExecutorService searchExecutor;
     // 用于管理搜索任务
     private final AtomicReference<Task<Void>> currentSearchTask = new AtomicReference<>();
+    /** 搜索代次：旧任务/旧 UI 更新不能覆盖新搜索。 */
+    private final java.util.concurrent.atomic.AtomicInteger searchGeneration =
+            new java.util.concurrent.atomic.AtomicInteger();
     // 任务状态锁
     private final Object taskLock = new Object();
     private ScheduledFuture<?> scheduledSearch;
@@ -52,6 +68,11 @@ public class BDSearchBox extends BDControl {
         // 创建单线程调度器，设置线程为守护线程
         this.scheduler = new ScheduledThreadPoolExecutor(1, r -> {
             Thread thread = new Thread(r, "BDSearchBox-Scheduler");
+            thread.setDaemon(true);
+            return thread;
+        });
+        this.searchExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread thread = new Thread(r, "BDSearchBox-Worker");
             thread.setDaemon(true);
             return thread;
         });
@@ -85,6 +106,67 @@ public class BDSearchBox extends BDControl {
         return searchRegex;
     }
 
+    public boolean isWholeWord() {
+        return wholeWord.get();
+    }
+
+    public void setWholeWord(boolean wholeWord) {
+        this.wholeWord.set(wholeWord);
+    }
+
+    public SimpleBooleanProperty wholeWordProperty() {
+        return wholeWord;
+    }
+
+    public boolean isSearching() {
+        return searching.get();
+    }
+
+    public SimpleBooleanProperty searchingProperty() {
+        return searching;
+    }
+
+    public String getSearchError() {
+        return searchError.get();
+    }
+
+    public SimpleStringProperty searchErrorProperty() {
+        return searchError;
+    }
+
+    public ObservableList<String> getSearchHistory() {
+        return searchHistory;
+    }
+
+    public ObservableList<String> getReplaceHistory() {
+        return replaceHistory;
+    }
+
+    /** 记录一次搜索历史（去重、最多 20 条）。 */
+    public void addSearchHistory(String text) {
+        addHistory(searchHistory, text);
+    }
+
+    /** 记录一次替换历史（去重、最多 20 条）。 */
+    public void addReplaceHistory(String text) {
+        addHistory(replaceHistory, text);
+    }
+
+    public void clearSearchHistory() {
+        searchHistory.clear();
+    }
+
+    public void clearReplaceHistory() {
+        replaceHistory.clear();
+    }
+
+    private static void addHistory(ObservableList<String> history, String text) {
+        if (text == null || text.isEmpty()) return;
+        history.remove(text);
+        history.addFirst(text);
+        while (history.size() > 20) history.removeLast();
+    }
+
     public boolean isRetract() {
         return retract.get();
     }
@@ -106,8 +188,8 @@ public class BDSearchBox extends BDControl {
             // 直接使用用户输入的正则表达式
             return searchCase.get() ? searchText : "(?i)" + searchText;
         } else {
-            // 转义所有正则特殊字符
-            String s = searchText.replaceAll("([\\\\\\[\\]{}()*+?.^$|])", "\\\\$1");
+            // 字面量搜索：Pattern.quote 比逐字符 replaceAll 更快，也不会误伤反斜杠
+            String s = Pattern.quote(searchText);
             return searchCase.get() ? s : "(?i)" + s;
         }
     }
@@ -186,11 +268,12 @@ public class BDSearchBox extends BDControl {
     public void triggerSearch(String text, long delayMillis) {
         // 检查是否已关闭
         if (disposed) {
-            System.err.println("BDSearchBox is disposed, cannot trigger search");
             return;
         }
 
         synchronized (taskLock) {
+            // 立即作废旧任务，不必等延迟结束
+            searchGeneration.incrementAndGet();
             // 取消之前计划的搜索
             cancelScheduledSearch();
 
@@ -198,9 +281,12 @@ public class BDSearchBox extends BDControl {
             cancelCurrentSearchTask();
 
             // 安排新的搜索任务
+            final int generation = searchGeneration.get();
             scheduledSearch = scheduler.schedule(() -> {
-                if (!disposed) {
-                    Platform.runLater(() -> search(text));
+                if (!disposed && generation == searchGeneration.get()) {
+                    Platform.runLater(() -> {
+                        if (!disposed && generation == searchGeneration.get()) search(text);
+                    });
                 }
             }, delayMillis, TimeUnit.MILLISECONDS);
         }
@@ -217,13 +303,8 @@ public class BDSearchBox extends BDControl {
     private void cancelCurrentSearchTask() {
         Task<Void> task = currentSearchTask.get();
         if (task != null && !task.isDone()) {
+            // 只取消，不在 FX 线程等待；任务内部会在自己的循环里检查 isCancelled()
             task.cancel(true);
-            // 等待任务取消完成（有限等待）
-            try {
-                task.get(50, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException | ExecutionException | TimeoutException e) {
-                // 忽略异常，任务可能仍在进行中
-            }
         }
     }
 
@@ -238,15 +319,24 @@ public class BDSearchBox extends BDControl {
         if (disposed) {
             return;
         }
-        // 在UI线程中清空之前的搜索结果
-        clearSearchResultsOnUI();
-
         String searchPattern = getRegularExpression();
         if (searchPattern.isEmpty() || text == null || text.isEmpty()) {
+            searchGeneration.incrementAndGet();
+            clearSearchResultsOnUI();
             resetSearchState();
+            searching.set(false);
+            searchError.set("");
+            refresh();
             return;
         }
 
+        // 新一轮搜索：清空旧高亮，旧任务的结果会被 generation 丢弃
+        searchGeneration.incrementAndGet();
+        clearSearchResultsOnUI();
+        resetSearchState();
+        searching.set(true);
+        searchError.set("");
+        refresh();
 
         // 当搜索类型为搜索选中内容时，需要获取选中内容的起始行和偏移量
         final int startParagraph = isSearchSelected() ?
@@ -269,6 +359,9 @@ public class BDSearchBox extends BDControl {
 
     private void createAndExecuteSearchTask(String text, String searchPattern,
                                             int startParagraph, int startOffset) {
+        final int generation = searchGeneration.get();
+        final boolean whole = isWholeWord();
+        final boolean caseSensitive = isSearchCase();
         Task<Void> searchTask = new Task<>() {
             @Override
             protected Void call() {
@@ -278,7 +371,7 @@ public class BDSearchBox extends BDControl {
                     List<Integer> lineLengths = new ArrayList<>();
                     calculateLineInfo(text, lineStarts, lineLengths);
 
-                    int flags = isSearchCase() ? 0 : Pattern.CASE_INSENSITIVE;
+                    int flags = caseSensitive ? 0 : Pattern.CASE_INSENSITIVE;
                     Pattern pattern = Pattern.compile(searchPattern, flags);
                     Matcher matcher = pattern.matcher(text);
 
@@ -286,13 +379,13 @@ public class BDSearchBox extends BDControl {
                     Map<Integer, List<SearchResult>> resultsByLine = new HashMap<>();
                     List<SearchBlock> newSearchBlocks = new ArrayList<>();
 
-                    while (matcher.find() && !disposed) {
-
-                        if (isCancelled()) {
-                            break;
-                        }
-// 跳过空匹配，避免产生无意义的高亮块
+                    while (!disposed && !isCancelled() && generation == searchGeneration.get()
+                            && matcher.find()) {
+                        // 跳过空匹配，避免产生无意义的高亮块
                         if (matcher.start() == matcher.end()) {
+                            continue;
+                        }
+                        if (whole && !isWholeWord(text, matcher.start(), matcher.end())) {
                             continue;
                         }
                         int globalStart = matcher.start();
@@ -312,14 +405,28 @@ public class BDSearchBox extends BDControl {
                     }
 
                     // 检查任务状态后再更新UI
-                    if (!isCancelled() && !disposed) {
-                        updateSearchResultsOnUI(newSearchBlocks, resultsByLine);
+                    if (!isCancelled() && !disposed && generation == searchGeneration.get()) {
+                        updateSearchResultsOnUI(newSearchBlocks, resultsByLine, generation);
                     }
 
-                } catch (PatternSyntaxException _) {
-
+                } catch (PatternSyntaxException ex) {
+                    Platform.runLater(() -> {
+                        if (disposed || generation != searchGeneration.get()) return;
+                        clearSearchResultsOnUI();
+                        resetSearchState();
+                        searching.set(false);
+                        searchError.set("正则表达式语法错误");
+                        refresh();
+                    });
                 } catch (Exception e) {
-                    e.printStackTrace();
+                    Platform.runLater(() -> {
+                        if (disposed || generation != searchGeneration.get()) return;
+                        clearSearchResultsOnUI();
+                        resetSearchState();
+                        searching.set(false);
+                        searchError.set("搜索失败");
+                        refresh();
+                    });
                 }
                 return null;
             }
@@ -369,8 +476,11 @@ public class BDSearchBox extends BDControl {
                                                 int resultIndex, SearchBlock searchBlock,
                                                 Map<Integer, List<SearchResult>> resultsByLine) {
                 int lineStartPos = lineStarts.get(line);
-                int lineStartOffset = globalStart - lineStartPos + (line == 0 ? startOffset : 0);
-                int lineEndOffset = globalEnd - lineStartPos + (line == 0 ? startOffset : 0);
+                int selectedBase = line == 0 ? startOffset : 0;
+                int lineStartOffset = globalStart - lineStartPos + selectedBase;
+                // 匹配可能包含行尾换行符，BDTextAreaContent 的 offset 不允许超过行长度
+                int lineEndOffset = Math.min(globalEnd - lineStartPos + selectedBase,
+                        lineLengths.get(line) + selectedBase);
                 boolean fullLine = (globalStart - lineStartPos == 0 &&
                         globalEnd - lineStartPos == lineLengths.get(line));
 
@@ -422,34 +532,47 @@ public class BDSearchBox extends BDControl {
             }
 
             private void updateSearchResultsOnUI(List<SearchBlock> newSearchBlocks,
-                                                 Map<Integer, List<SearchResult>> resultsByLine) {
+                                                 Map<Integer, List<SearchResult>> resultsByLine,
+                                                 int generation) {
                 Platform.runLater(() -> {
-                    if (!disposed) {
-                        searchBlocks.clear();
-                        searchBlocks.addAll(newSearchBlocks);
+                    if (disposed || isCancelled() || generation != searchGeneration.get()) return;
+                    searchBlocks.clear();
+                    searchBlocks.addAll(newSearchBlocks);
 
-                        searchResults.clear();
-                        searchResults.putAll(resultsByLine);
+                    searchResults.clear();
+                    searchResults.putAll(resultsByLine);
 
-                        searchBlockCount.set(newSearchBlocks.size());
-                        searchBlockIndex.set(newSearchBlocks.isEmpty() ? -1 : 0);
-                        refresh();
-                    }
+                    searchBlockCount.set(newSearchBlocks.size());
+                    searchBlockIndex.set(newSearchBlocks.isEmpty() ? -1 : 0);
+                    searching.set(false);
+                    searchError.set("");
+                    addSearchHistory(getSearchText());
+                    refresh();
                 });
             }
         };
         // 设置并启动任务
         currentSearchTask.set(searchTask);
+        try {
+            searchExecutor.submit(searchTask);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // 已 dispose 时拒绝执行，直接忽略
+        }
+    }
 
-        // 创建并启动线程
-        Thread searchThread = new Thread(searchTask, "BDSearchBox-Worker");
-        searchThread.setDaemon(true);
-        searchThread.start();
+    /** 判断匹配两侧是否为非单词字符；用于全字匹配。 */
+    private static boolean isWholeWord(String text, int start, int end) {
+        boolean left = start <= 0 || !isWordChar(text.charAt(start - 1));
+        boolean right = end >= text.length() || !isWordChar(text.charAt(end));
+        return left && right;
+    }
+
+    private static boolean isWordChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_';
     }
 
     // 使用二分查找优化行定位
-    private int findLineIndex(List<Integer> lineStarts, int position) {
-        int low = 0;
+    private int findLineIndex(List<Integer> lineStarts, int position) {        int low = 0;
         int high = lineStarts.size() - 1;
         while (low <= high) {
             int mid = (low + high) >>> 1;
@@ -473,6 +596,7 @@ public class BDSearchBox extends BDControl {
             return;
         }
         disposed = true;
+        searchGeneration.incrementAndGet();
 
         synchronized (taskLock) {
             // 1. 取消计划的搜索任务
@@ -481,7 +605,7 @@ public class BDSearchBox extends BDControl {
             // 2. 取消当前正在执行的搜索任务
             cancelCurrentSearchTask();
 
-            // 3. 关闭线程池
+            // 3. 关闭线程池（不阻塞 FX 线程等待）
             shutdownScheduler();
         }
 
@@ -489,39 +613,39 @@ public class BDSearchBox extends BDControl {
         Platform.runLater(() -> {
             clearSearchResultsOnUI();
             resetSearchState();
+            searching.set(false);
         });
     }
 
     private void shutdownScheduler() {
         if (!scheduler.isShutdown()) {
-            try {
-                // 先尝试优雅关闭
-                scheduler.shutdown();
-
-                // 等待一段时间让任务结束
-                if (!scheduler.awaitTermination(1, TimeUnit.SECONDS)) {
-                    // 如果超时，强制关闭
-                    List<Runnable> notExecuted = scheduler.shutdownNow();
-                    if (!notExecuted.isEmpty()) {
-                        System.out.println("BDSearchBox: " + notExecuted.size() +
-                                " tasks were not executed");
-                    }
-                }
-            } catch (InterruptedException e) {
-                // 如果等待过程中被中断，强制关闭
-                scheduler.shutdownNow();
-                Thread.currentThread().interrupt(); // 恢复中断状态
-            }
+            scheduler.shutdownNow();
+        }
+        if (!searchExecutor.isShutdown()) {
+            searchExecutor.shutdownNow();
         }
     }
 
+    /**
+     * 清空搜索结果并通知宿主刷新，同时取消正在进行的后台搜索。
+     * 可在 FX 线程或后台线程调用。
+     */
     public void clearSearch() {
-        if (!disposed) {
-            Platform.runLater(() -> {
-                clearSearchResultsOnUI();
-                resetSearchState();
-            });
+        if (disposed) return;
+        searchGeneration.incrementAndGet();
+        synchronized (taskLock) {
+            cancelScheduledSearch();
+            cancelCurrentSearchTask();
         }
+        Runnable clear = () -> {
+            clearSearchResultsOnUI();
+            resetSearchState();
+            searching.set(false);
+            searchError.set("");
+            refresh();
+        };
+        if (Platform.isFxApplicationThread()) clear.run();
+        else Platform.runLater(clear);
     }
 
     // 存储搜索片段。原因：搜索结果可能跨越多行，因此需要存储多个搜索片段。

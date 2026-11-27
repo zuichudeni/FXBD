@@ -7,35 +7,32 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.Node;
 
 import java.util.Date;
+import java.util.Objects;
 
 public class BDMessage<T> extends BDControl {
-    BDMessageItem messageItem;
     private final BDDialog.BD_DIALOG_TYPE type;
     private final String title;
     private final Date date;
     private final T content;
     private final BDMessageInit<T> messageInit;
     private final SimpleBooleanProperty uncheck = new SimpleBooleanProperty(true);
+    BDMessageItem messageItem;
 
     public BDMessage(BDDialog.BD_DIALOG_TYPE type, String title, Date date, T content) {
-        this.type = type;
+        this(type, title, date, content, null);
+    }
+
+    public BDMessage(BDDialog.BD_DIALOG_TYPE type, String title, Date date, T content, BDMessageInit<T> messageInit) {
+        this.type = Objects.requireNonNull(type, "type不能为null");
         this.title = title;
-        this.date = date;
+        this.date = Objects.requireNonNull(date, "date不能为null");
         this.content = content;
-        this.messageInit = new BDMessageInit<>() {
+        this.messageInit = messageInit != null ? messageInit : new BDMessageInit<>() {
             @Override
             public Node Init(BDMessage<T> message) {
                 return BDMessageInit.super.Init(message);
             }
         };
-    }
-
-    public BDMessage(BDDialog.BD_DIALOG_TYPE type, String title, Date date, T content, BDMessageInit<T> messageInit) {
-        this.type = type;
-        this.title = title;
-        this.date = date;
-        this.content = content;
-        this.messageInit = messageInit;
     }
 
     public T getContent() {
@@ -58,15 +55,24 @@ public class BDMessage<T> extends BDControl {
         return type;
     }
 
-    public boolean getUncheck() {
+    public boolean isUncheck() {
         return uncheck.get();
+    }
+
+    /**
+     * @deprecated 布尔属性请使用 {@link #isUncheck()}。
+     */
+    @Deprecated(since = "1.0", forRemoval = false)
+    public boolean getUncheck() {
+        return isUncheck();
+    }
+
+    public void setUncheck(boolean uncheck) {
+        this.uncheck.set(uncheck);
     }
 
     public SimpleBooleanProperty uncheckProperty() {
         return uncheck;
-    }
-    public void setUncheck(boolean uncheck){
-        this.uncheck.set(uncheck);
     }
 
     @Override

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 该组件是BDTabPane的子项容器。当分裂时，会生成两个BDTabItem，分别作为左右或上下两个子项。
@@ -26,6 +27,8 @@ public class BDTabItem extends BDControl implements BDTabItemImp {
     //    为了解决拖动后新窗口的关闭问题。
     static Runnable tempRunnable;
     final SimpleObjectProperty<Orientation> orientation = new SimpleObjectProperty<>(Orientation.VERTICAL);
+    //    显示的tab
+    final SimpleObjectProperty<BDTab> showTab = new SimpleObjectProperty<>();
     //    父节点
     private final SimpleObjectProperty<BDTabItem> parentItem = new SimpleObjectProperty<>();
     //    子节点
@@ -34,8 +37,6 @@ public class BDTabItem extends BDControl implements BDTabItemImp {
     private final LinkedHashSet<BDTab> tabDisplayHistory = new LinkedHashSet<>();
     //    tab列表
     private final SimpleListProperty<BDTab> tabs = new SimpleListProperty<>(FXCollections.observableArrayList());
-    //    显示的tab
-    final SimpleObjectProperty<BDTab> showTab = new SimpleObjectProperty<>();
     BDTabPane splitPane;
 
     BDTabDir tempDir;
@@ -76,6 +77,7 @@ public class BDTabItem extends BDControl implements BDTabItemImp {
     public boolean addItem(BDTabDir dir, BDTab... tabs) {
         if (tabs == null || tabs.length == 0)
             throw new IllegalArgumentException("Tabs can not be null or empty.");
+        Objects.requireNonNull(dir, "dir不能为null");
         if (!canAdd()) return false;
 
         // 保存当前父节点引用
@@ -138,14 +140,16 @@ public class BDTabItem extends BDControl implements BDTabItemImp {
         // 设置动画标记
         newParent.tempDir = dir;
         newParent.dirAnimation = true;
-        newParent.getRoot().splitPane.tabsCount.set(newParent.getRoot().splitPane.tabsCount.get() + tabs.length);
+        if (newParent.getRoot().splitPane != null)
+            newParent.getRoot().splitPane.tabsCount.set(newParent.getRoot().splitPane.tabsCount.get() + tabs.length);
         return true;
     }
 
     @Override
     public boolean removeItem(BDTabItem item) {
-        if (item == null || item == this || (!item.equals(getChild().first()) && !item.equals(getChild().second())))
-            return false;
+        BDTabItemChild child = getChild();
+        if (item == null || item == this || child == null) return false;
+        if (!item.equals(child.first()) && !item.equals(child.second())) return false;
         return item.removeItemFromParent();
     }
 
@@ -157,15 +161,15 @@ public class BDTabItem extends BDControl implements BDTabItemImp {
             return false;
         }
 
-        // 清理标签
-        cleanTabs();
-
         // 获取兄弟节点
         BDTabItem brother = getBroItem();
         if (brother == null) {
             // 如果没有兄弟节点，这是不应该发生的情况
             return false;
         }
+
+        // 清理标签
+        cleanTabs();
 
         // 获取祖父节点
         BDTabItem grandParent = parent.getParentItem();
@@ -217,6 +221,7 @@ public class BDTabItem extends BDControl implements BDTabItemImp {
         parent.child.set(null);
         parent.mapping.removeChild(brother.mapping);
         parent.mapping.dispose();
+        parentItem.set(null);
         return true;
     }
 
@@ -294,6 +299,7 @@ public class BDTabItem extends BDControl implements BDTabItemImp {
     }
 
     public void addTabs(BDTab... tabs) {
+        Objects.requireNonNull(tabs, "tabs不能为null");
         for (BDTab tab : tabs) {
             addTab(tab);
         }
@@ -301,6 +307,9 @@ public class BDTabItem extends BDControl implements BDTabItemImp {
 
 
     public void addTab(int index, BDTab tab) {
+        Objects.requireNonNull(tab, "tab不能为null");
+        if (index < 0 || index > tabs.size())
+            throw new IndexOutOfBoundsException("index: " + index + ", size: " + tabs.size());
         if (tab.splitItem.get() != null)
             throw new IllegalArgumentException("tab的父容器不为空,应为null,实际为：" + tab.splitItem.get());
         tab.splitItem.set(this);
@@ -312,6 +321,8 @@ public class BDTabItem extends BDControl implements BDTabItemImp {
 
     public void removeTab(BDTab tab) {
         if (tab == null) return;
+        // 避免重复移除导致 tabsCount 被错误递减
+        if (!tabs.contains(tab)) return;
 
         tab.splitItem.set(null);
         tabs.remove(tab);

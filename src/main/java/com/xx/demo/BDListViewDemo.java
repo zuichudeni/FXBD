@@ -29,7 +29,7 @@ public class BDListViewDemo extends Application {
         BDListView<File> listView = new BDListView<>(new BDListCellInitFactory<>() {
             @Override
             public Node initGraphic(File file) {
-                if (file == null) return Util.getImageView(25,BDIcon.UNKNOWN);
+                if (file == null) return Util.getImageView(25, BDIcon.UNKNOWN);
                 return Util.getImageView(25, BDIcon.getIconForFile(file));
             }
 

@@ -6,11 +6,14 @@ import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 
+import java.util.Objects;
+
 public class BDTabPane extends BDControl {
     final SimpleIntegerProperty tabsCount = new SimpleIntegerProperty(0);
     final SimpleObjectProperty<BDTabItem> splitItem = new SimpleObjectProperty<>();
 
     public BDTabPane(BDTabItem root) {
+        Objects.requireNonNull(root, "root不能为null");
         splitItem.set(root);
         tabsCount.set(root.getTabs().size());
         mapping.addDisposeEvent(() -> {

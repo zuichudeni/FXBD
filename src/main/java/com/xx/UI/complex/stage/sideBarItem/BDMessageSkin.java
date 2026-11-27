@@ -1,6 +1,5 @@
 package com.xx.UI.complex.stage.sideBarItem;
 
-import atlantafx.base.controls.Notification;
 import com.xx.UI.basic.button.BDButton;
 import com.xx.UI.ui.BDIcon;
 import com.xx.UI.ui.BDSkin;
@@ -14,7 +13,6 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
-import javafx.stage.Window;
 import javafx.util.Duration;
 
 import java.text.SimpleDateFormat;
@@ -56,16 +54,17 @@ public class BDMessageSkin<T> extends BDSkin<BDMessage<T>> {
             if (control.messageItem != null)
                 control.messageItem.removeMessage(control);
         }).addEventHandler(date, MouseEvent.MOUSE_ENTERED, _ -> {
-            Bounds bounds = date.localToScene(date.getLayoutBounds());
-            Window window = date.getScene().getWindow();
-            dateTooltip.show(date, bounds.getMaxX() + window.getX() , bounds.getMaxY() + window.getY() + 10);
+            // localToScreen 得到的是屏幕坐标，Tooltip.show 的锚点正是屏幕坐标
+            Bounds bounds = date.localToScreen(date.getLayoutBounds());
+            dateTooltip.show(date, bounds.getMaxX(), bounds.getMaxY() + 10);
         }).addEventHandler(date, MouseEvent.MOUSE_EXITED, _ -> dateTooltip.hide());
+        mapping.addDisposeEvent(dateTooltip::hide);
     }
 
     @Override
     public void initProperty() {
         super.initProperty();
-        mapping.addListener(() -> root.pseudoClassStateChanged(uncheck, control.getUncheck()), true, control.uncheckProperty());
+        mapping.addListener(() -> root.pseudoClassStateChanged(uncheck, control.isUncheck()), true, control.uncheckProperty());
     }
 
     @Override
@@ -76,7 +75,8 @@ public class BDMessageSkin<T> extends BDSkin<BDMessage<T>> {
         delete.setTooltip(new Tooltip("删除"));
         date.setText(new SimpleDateFormat("HH:mm").format(control.getDate()));
         header.getChildren().addAll(icon, title, Util.getHBoxSpring(), delete, date);
-        Node init = control.getMessageInit().Init(control);
+        Node init = control.getMessageInit().init(control);
+        if (init == null) init = new Text();
         root.getChildren().addAll(header, init);
 
         header.getStyleClass().add("bd-message-header");

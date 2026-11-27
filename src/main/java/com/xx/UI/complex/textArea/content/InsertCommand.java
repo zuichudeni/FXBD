@@ -2,14 +2,12 @@ package com.xx.UI.complex.textArea.content;
 
 import com.xx.UI.complex.textArea.content.segment.NodeSegment;
 
-import java.io.Serializable;
-
 import static com.xx.UI.util.Util.countNewlines;
 
 public class InsertCommand extends ContentCommand {
     final int index;
     String text;
-    NodeSegment<? > segment;
+    NodeSegment<?> segment;
 
     public InsertCommand(int index, String text, boolean fireEvent, BDTextAreaContent content) {
         super(content.locatePosition(index), content, fireEvent);
@@ -18,7 +16,7 @@ public class InsertCommand extends ContentCommand {
         endCaret = getEndPoint();
     }
 
-    public InsertCommand(int index, NodeSegment<? > segment, boolean fireEvent, BDTextAreaContent content) {
+    public InsertCommand(int index, NodeSegment<?> segment, boolean fireEvent, BDTextAreaContent content) {
         super(content.locatePosition(index), content, fireEvent);
         this.index = index;
         this.segment = segment;
@@ -46,7 +44,8 @@ public class InsertCommand extends ContentCommand {
                     && !insertCommand.text.startsWith("\n")
                     && insertCommand.startCaret.paragraph() == endCaret.paragraph()
                     && insertCommand.startCaret.offset() == endCaret.offset()) {
-                text = insertCommand.text + text;
+                // 当前命令在前，新命令在后；必须把新输入追加到末尾
+                text = text + insertCommand.text;
                 endCaret = insertCommand.endCaret;
                 return true;
             }

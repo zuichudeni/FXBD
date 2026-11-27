@@ -5,7 +5,6 @@ import com.xx.UI.basic.button.BDButtonSkin;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.MouseDragEvent;
 import javafx.scene.input.MouseEvent;
-import javafx.scene.input.TransferMode;
 
 public class BDSideBarItemSkin extends BDButtonSkin {
 
@@ -18,7 +17,8 @@ public class BDSideBarItemSkin extends BDButtonSkin {
         super.initEvent();
         mapping.addEventFilter(control, MouseDragEvent.DRAG_DETECTED, event -> {
                     BDContent.DRAG_ITEM = (BDSideBarItem) control;
-                    control.startDragAndDrop(TransferMode.MOVE);
+                    // startDragAndDrop 会由 handleDragDetected 统一调用一次，
+                    // 这里重复调用会导致 IllegalStateException（一个手势只能启动一次拖拽）。
                     control.startFullDrag();
                     ((BDSideBarItem) control).handleDragDetected(event);
                 })
@@ -26,10 +26,10 @@ public class BDSideBarItemSkin extends BDButtonSkin {
                     ((BDSideBarItem) control).dragEnd();
                     BDContent.DRAG_ITEM = null;
                 })
-                .addEventFilter(control, MouseEvent.MOUSE_ENTERED,_->{
+                .addEventFilter(control, MouseEvent.MOUSE_ENTERED, _ -> {
                     ((BDSideBarItem) control).sidebar.get().content.hoverToolTipShow((BDSideBarItem) control);
                 })
-                .addEventFilter(control,MouseEvent.MOUSE_EXITED,_->{
+                .addEventFilter(control, MouseEvent.MOUSE_EXITED, _ -> {
                     ((BDSideBarItem) control).sidebar.get().content.hideToolTip();
                 })
         ;

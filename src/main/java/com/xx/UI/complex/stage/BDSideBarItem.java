@@ -10,7 +10,6 @@ import javafx.css.StyleableProperty;
 import javafx.css.converter.PaintConverter;
 import javafx.scene.Node;
 import javafx.scene.SnapshotParameters;
-import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.control.Skin;
 import javafx.scene.image.ImageView;
@@ -27,6 +26,12 @@ import java.util.Objects;
 
 import static com.xx.UI.complex.stage.BDSidebar.BD_SIDE_BAR_FORMAT;
 
+/**
+ * 侧边栏项，可被点击展开/收起对应内容，也可拖拽到其他方向。
+ *
+ * <p>继承自 {@link BDButton}，额外携带方向、前后序、徽标、快捷键以及可独立弹出的
+ * 窗口（通过 {@link BDSideContent} 提供内容）。</p>
+ */
 public class BDSideBarItem extends BDButton {
     private static final String CSS_CLASS_NAME = "bd-side-bar-item";
     final SimpleObjectProperty<BDSidebar> sidebar = new SimpleObjectProperty<>();
@@ -36,6 +41,14 @@ public class BDSideBarItem extends BDButton {
     private final SimpleBooleanProperty windowOpen = new SimpleBooleanProperty(false);
     private final SimpleObjectProperty<BDDirection> direction = new SimpleObjectProperty<>();
     private final SimpleObjectProperty<BDInSequence> inSequence = new SimpleObjectProperty<>();
+    private final SimpleIntegerProperty badge = new SimpleIntegerProperty(0);
+    final LazyValue<Node> badgeNode = new LazyValue<>(() -> {
+        Label label = new Label();
+        label.getStyleClass().add("bd-side-bar-badge");
+        label.setMouseTransparent(true);
+        getMapping().bindProperty(label.textProperty(), badge.map(Object::toString));
+        return label;
+    });
     BDSidebar tempSidebar;
     boolean tempAnimation = true;
     Integer tempIndex = 0;
@@ -52,14 +65,6 @@ public class BDSideBarItem extends BDButton {
     private WritableImage cachedDragImage;
     //    生成的stage的header填充颜色
     private ObjectProperty<Paint> headerFill;
-    private final SimpleIntegerProperty badge = new SimpleIntegerProperty(0);
-    final LazyValue<Node> badgeNode = new LazyValue<>(()->{
-        Label label = new Label();
-        label.getStyleClass().add("bd-side-bar-badge");
-        label.setMouseTransparent(true);
-        getMapping().bindProperty(label.textProperty(),badge.map(Object::toString));
-        return label;
-    });
 
     public BDSideBarItem(String name, ImageView defaultIcon, ImageView selectIcon, BDDirection direction, BDInSequence inSequence, BDSideContent sideContent) {
         Objects.requireNonNull(name);
@@ -68,13 +73,16 @@ public class BDSideBarItem extends BDButton {
         Objects.requireNonNull(direction);
         Objects.requireNonNull(inSequence);
         this.name = name;
-        this.sideContent = sideContent;
+        this.sideContent = Objects.requireNonNull(sideContent, "sideContent不能为null");
         sideContent.setItem(this);
         setDirection(direction);
         this.inSequence.set(inSequence);
         setDefaultGraphic(defaultIcon);
         setSelectedGraphic(selectIcon);
         getStyleClass().add(CSS_CLASS_NAME);
+        badge.addListener((_, _, _) -> clearCachedDragImage());
+        selectedProperty().addListener((_, _, _) -> clearCachedDragImage());
+        defaultGraphicProperty().addListener((_, _, _) -> clearCachedDragImage());
     }
 
     public BDSideBarItem(String name, String shortcutKey, ImageView defaultIcon, ImageView selectIcon, BDDirection direction, BDInSequence inSequence, BDSideContent sideContent) {
@@ -108,11 +116,12 @@ public class BDSideBarItem extends BDButton {
         return badge.get();
     }
 
+    public void setBadge(int badge) {
+        this.badge.set(badge);
+    }
+
     public SimpleIntegerProperty badgeProperty() {
         return badge;
-    }
-    public void setBadge(int badge){
-        this.badge.set(badge);
     }
 
     public String getName() {
@@ -121,6 +130,10 @@ public class BDSideBarItem extends BDButton {
 
     public String getShortcutKey() {
         return shortcutKey;
+    }
+
+    public void setShortcutKey(String shortcutKey) {
+        this.shortcutKey = shortcutKey;
     }
 
     public BDSideContent getSideContent() {
@@ -144,6 +157,7 @@ public class BDSideBarItem extends BDButton {
     }
 
     public void setDirection(BDDirection direction) {
+        Objects.requireNonNull(direction, "direction不能为null");
         if (direction.equals(BDDirection.TOP))
             throw new IllegalArgumentException("The direction cannot be TOP");
         this.direction.set(direction);
@@ -166,7 +180,8 @@ public class BDSideBarItem extends BDButton {
     }
 
     void drag() {
-        sidebar.get().removeItemNode(this);
+        BDSidebar bar = sidebar.get();
+        if (bar != null) bar.removeItemNode(this);
     }
 
     void dragEnd() {
@@ -176,7 +191,8 @@ public class BDSideBarItem extends BDButton {
             if (isSelected()) bar.showSideBarItem(this);
         } else {
             setSelected(false);
-            sidebar.get().addItemNode(this, oldIndex);
+            BDSidebar bar = sidebar.get();
+            if (bar != null) bar.addItemNode(this, oldIndex);
             setWindowOpen(true);
             setSelected(true);
         }
@@ -273,7 +289,7 @@ public class BDSideBarItem extends BDButton {
         try {
             // 配置快照参数
             SnapshotParameters parameters = new SnapshotParameters();
-            parameters.setFill(Color.WHITE); // 透明背景
+            parameters.setFill(Color.TRANSPARENT); // 透明背景，避免拖拽幽灵出现白底
             parameters.setDepthBuffer(true); // 启用深度缓冲
 
             // 如果缩放因子不是1，应用变换
@@ -291,7 +307,8 @@ public class BDSideBarItem extends BDButton {
     }
 
     /**
-     * 创建简单截图（后备方案）
+     * 创建简单截图（后备方案）。
+     * 直接写入返回的图片，避免“快照写到别的临时图、返回空图”的问题。
      */
     private WritableImage createSimpleSnapshot() {
         double width = Math.max(1, getWidth());
@@ -301,51 +318,10 @@ public class BDSideBarItem extends BDButton {
         int imageHeight = (int) height;
 
         WritableImage image = new WritableImage(imageWidth, imageHeight);
-        snapshot(new SnapshotParameters(), createImageWithShadowUsingImageView(image));
-
+        SnapshotParameters parameters = new SnapshotParameters();
+        parameters.setFill(Color.TRANSPARENT);
+        snapshot(parameters, image);
         return image;
-    }
-
-    /**
-     * 使用ImageView和效果API添加阴影
-     */
-    private WritableImage createImageWithShadowUsingImageView(WritableImage original) {
-        // 创建ImageView来显示原始图像
-        javafx.scene.image.ImageView imageView = new javafx.scene.image.ImageView(original);
-
-        // 设置阴影效果
-        javafx.scene.effect.DropShadow shadow = new javafx.scene.effect.DropShadow();
-
-        // 阴影参数配置
-        shadow.setColor(javafx.scene.paint.Color.rgb(0, 0, 0, 0.3)); // 半透明黑色阴影
-        shadow.setRadius(3); // 阴影模糊半径，值越大阴影越模糊
-        shadow.setOffsetX(1); // 水平偏移量
-        shadow.setOffsetY(1); // 垂直偏移量
-        shadow.setSpread(0.05); // 阴影扩展范围
-
-        // 应用效果到ImageView
-        imageView.setEffect(shadow);
-
-        // 设置背景透明
-        javafx.scene.layout.Pane container = new javafx.scene.layout.Pane(imageView);
-        container.setStyle("-fx-background-color: transparent;");
-
-        // 由于阴影会超出原图边界，需要增加容器大小来容纳阴影
-        double shadowMargin = shadow.getRadius() + Math.max(Math.abs(shadow.getOffsetX()), Math.abs(shadow.getOffsetY()));
-        int containerWidth = (int) (original.getWidth() + shadowMargin * 2);
-        int containerHeight = (int) (original.getHeight() + shadowMargin * 2);
-
-        // 调整ImageView在容器中的位置，确保图像居中
-        imageView.setLayoutX(shadowMargin);
-        imageView.setLayoutY(shadowMargin);
-
-        // 创建快照参数
-        SnapshotParameters params = new SnapshotParameters();
-        params.setFill(javafx.scene.paint.Color.TRANSPARENT);
-        params.setDepthBuffer(true);
-
-        // 渲染带阴影的图像
-        return container.snapshot(params, new WritableImage(containerWidth, containerHeight));
     }
 
     /**
@@ -379,22 +355,24 @@ public class BDSideBarItem extends BDButton {
         return build;
     }
 
+    public static List<CssMetaData<? extends Styleable, ?>> getClassCssMetaData() {
+        return StyleableProperties.STYLEABLES;
+    }
+
     @Override
     public List<CssMetaData<? extends Styleable, ?>> getControlCssMetaData() {
-        List<CssMetaData<? extends Styleable, ?>> controlCssMetaData = super.getControlCssMetaData();
-        List<CssMetaData<? extends Styleable, ?>> list = new ArrayList<>();
-        list.addAll(controlCssMetaData);
-        list.addAll(StyleableProperties.STYLEABLES);
-        return list;
+        return getClassCssMetaData();
     }
 
     void windowHide() {
-        stage.get().hide();
+        Stage stage1 = stage.get();
+        if (stage1 != null) stage1.hide();
     }
 
     void windowClose() {
-        sideContent.sideBarContentAction();
         Stage stage1 = stage.get();
+        if (stage1 == null) return;
+        sideContent.sideBarContentAction();
         init = true;
         x = stage1.getX();
         y = stage1.getY();
@@ -430,10 +408,8 @@ public class BDSideBarItem extends BDButton {
 
             };
             @SuppressWarnings("rawtypes")
-            ArrayList var0 = new ArrayList(Control.getClassCssMetaData());
-            Collections.addAll(var0, HEADER_FILL);
-            final List<CssMetaData<? extends Styleable, ?>> styleables = new ArrayList<>(Control.getClassCssMetaData());
-            styleables.addAll(var0);
+            List<CssMetaData<? extends Styleable, ?>> styleables = new ArrayList<>(BDButton.getClassCssMetaData());
+            styleables.add(HEADER_FILL);
             STYLEABLES = Collections.unmodifiableList(styleables);
         }
     }

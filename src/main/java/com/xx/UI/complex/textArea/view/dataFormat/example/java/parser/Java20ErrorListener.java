@@ -20,10 +20,10 @@ public class Java20ErrorListener extends BaseErrorListener {
     @Override
     public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine, String msg, RecognitionException e) {
         super.syntaxError(recognizer, offendingSymbol, line, charPositionInLine, msg, e);
-        tokens.add(Token.transform((org.antlr.v4.runtime.Token) offendingSymbol, BlockEnumJava.ERROR,msg));
+        tokens.add(Token.transform((org.antlr.v4.runtime.Token) offendingSymbol, BlockEnumJava.ERROR, msg));
     }
 
-    private void underlineError(Recognizer<?,?> recognizer, org.antlr.v4.runtime.Token offendingToken, int line, int charPositionInLine, String msg) {
+    private void underlineError(Recognizer<?, ?> recognizer, org.antlr.v4.runtime.Token offendingToken, int line, int charPositionInLine, String msg) {
         CommonTokenStream tokens = (CommonTokenStream) recognizer.getInputStream();
         String input = tokens.getTokenSource().getInputStream().toString();
         String[] lines = input.split("\n");

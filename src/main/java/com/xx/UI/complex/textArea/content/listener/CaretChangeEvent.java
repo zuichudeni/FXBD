@@ -7,6 +7,7 @@ import java.util.EventObject;
 public class CaretChangeEvent extends EventObject {
     private final BDTextAreaContent.Point oldPoint;
     private final BDTextAreaContent.Point newPoint;
+
     public CaretChangeEvent(BDTextAreaContent source, BDTextAreaContent.Point oldPoint, BDTextAreaContent.Point newPoint) {
         super(source);
         this.oldPoint = oldPoint;

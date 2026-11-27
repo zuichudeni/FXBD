@@ -50,25 +50,25 @@ public class BDSideContentSkin extends BDSkin<BDSideContent> {
                             if (isFocusOn.get())
                                 postPane.pseudoClassStateChanged(SHOW_CLASS, true);
                             else {
-                                postPane.pseudoClassStateChanged(SHOW_CLASS,control.showProperty().get() || control.dock.isVisible());
+                                postPane.pseudoClassStateChanged(SHOW_CLASS, control.showProperty().get() || control.dock.isVisible());
                             }
                         }, true,
-                        control.showProperty(), isFocusOn,control.dock.visibleProperty())
+                        control.showProperty(), isFocusOn, control.dock.visibleProperty())
                 .addListener(() -> {
                     content.getChildren().clear();
                     if (control.getContent() != null)
                         content.getChildren().add(control.getContent());
                 }, true, control.contentProperty())
                 .addListener(() -> {
-                    prePane.getChildren().clear();
-                    postPane.getChildren().clear();
-                    prePane.getChildren().add(title);
-                    if (!control.preNodeItemsProperty().isEmpty())
-                        prePane.getChildren().addAll(control.preNodeItemsProperty().get());
-                    if (!control.afterNodeItemsProperty().isEmpty())
-                        postPane.getChildren().addAll(control.afterNodeItemsProperty().get());
-                    postPane.getChildren().add(hide);
-                }, true, (ObservableList<?>) control.preNodeItemsProperty(),
+                            prePane.getChildren().clear();
+                            postPane.getChildren().clear();
+                            prePane.getChildren().add(title);
+                            if (!control.preNodeItemsProperty().isEmpty())
+                                prePane.getChildren().addAll(control.preNodeItemsProperty().get());
+                            if (!control.afterNodeItemsProperty().isEmpty())
+                                postPane.getChildren().addAll(control.afterNodeItemsProperty().get());
+                            postPane.getChildren().add(hide);
+                        }, true, (ObservableList<?>) control.preNodeItemsProperty(),
                         control.afterNodeItemsProperty());
     }
 
@@ -98,7 +98,7 @@ public class BDSideContentSkin extends BDSkin<BDSideContent> {
         VBox.setVgrow(content, Priority.ALWAYS);
         root.getChildren().setAll(header, content);
         root.getStyleClass().add("bd-side-content");
-        root.setMinSize(0,0);
+        root.setMinSize(0, 0);
         getChildren().add(root);
     }
 }

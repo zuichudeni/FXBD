@@ -2,7 +2,6 @@ package com.xx.UI.basic.button;
 
 import com.xx.UI.ui.BDUI;
 import com.xx.UI.util.BDMapping;
-import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
 import javafx.animation.RotateTransition;
 import javafx.beans.binding.Bindings;
@@ -21,6 +20,8 @@ public class BDButtonSkin extends ButtonSkin implements BDUI {
     protected final BDButton control;
     private final SimpleBooleanProperty pressed = new SimpleBooleanProperty(false);
     private RotateTransition rotateTransition;
+    private boolean mouseTransparentBeforeLoad;
+    private boolean loadMouseTransparentApplied;
 
     public BDButtonSkin(final BDButton button) {
         super(button);
@@ -38,7 +39,9 @@ public class BDButtonSkin extends ButtonSkin implements BDUI {
                         control.setSelected(!control.isSelected());
                 })
                 .addEventFilter(control, MouseEvent.MOUSE_RELEASED, _ -> pressed.set(false))
-                .addEventFilter(control, MouseEvent.MOUSE_PRESSED, _ -> pressed.set(true))
+                .addEventFilter(control, MouseEvent.MOUSE_PRESSED, event -> {
+                    if (event.isPrimaryButtonDown()) pressed.set(true);
+                })
                 .addEventFilter(control, MouseEvent.MOUSE_EXITED_TARGET, _ -> pressed.set(false));
     }
 
@@ -55,7 +58,7 @@ public class BDButtonSkin extends ButtonSkin implements BDUI {
                                             (background.getFills().isEmpty() ? Insets.EMPTY : background.getFills().getFirst().getInsets());
 
                                     if (control.isLoad())
-                                        return new Background(new BackgroundFill(control.getLoadFil(), radii, insets));
+                                        return new Background(new BackgroundFill(control.getLoadFill(), radii, insets));
                                     else if (control.isSelected()) {
                                         if (pressed.get()) {
                                             return new Background(new BackgroundFill(control.getSelectedPressedFill(), radii, insets));
@@ -153,14 +156,23 @@ public class BDButtonSkin extends ButtonSkin implements BDUI {
                         control.selectedPressGraphicProperty(),
                         control.pressGraphicProperty())
                 .addListener(() -> {
-                    if (control.isLoad())
+                    if (control.isLoad()) {
+                        // 图标变化时需要重新绑定旋转动画的节点
+                        stopLoad();
                         startLoad();
-                    else stopLoad();
+                    } else {
+                        stopLoad();
+                    }
                 }, true, control.loadProperty(), control.loadGraphicProperty());
+        mapping.addDisposeEvent(this::stopLoad);
     }
 
     private void startLoad() {
-        control.setMouseTransparent(true);
+        if (!loadMouseTransparentApplied) {
+            mouseTransparentBeforeLoad = control.isMouseTransparent();
+            control.setMouseTransparent(true);
+            loadMouseTransparentApplied = true;
+        }
         control.pseudoClassStateChanged(control.LOAD, true);
         if (rotateTransition != null) return;
         if (control.getLoadGraphic() != null) {
@@ -176,8 +188,11 @@ public class BDButtonSkin extends ButtonSkin implements BDUI {
     }
 
     private void stopLoad() {
-        control.setMouseTransparent(false);
-        control.pseudoClassStateChanged(control.LOAD, true);
+        if (loadMouseTransparentApplied) {
+            control.setMouseTransparent(mouseTransparentBeforeLoad);
+            loadMouseTransparentApplied = false;
+        }
+        control.pseudoClassStateChanged(control.LOAD, false);
         if (rotateTransition != null) {
             rotateTransition.stop();
             rotateTransition = null;

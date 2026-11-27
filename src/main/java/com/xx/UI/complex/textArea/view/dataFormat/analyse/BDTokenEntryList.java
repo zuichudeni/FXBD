@@ -12,13 +12,32 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class BDTokenEntryList<T extends Enum<?> & Analyse.BDTextEnum<T>> {
     private final List<BDTokenEntry<T>> tokenEntries = new ArrayList<>();
     private final T undefinedType;
+
     public BDTokenEntryList(T undefinedType) {
         if (undefinedType == null) throw new IllegalArgumentException("undefinedType cannot be null");
         this.undefinedType = undefinedType;
     }
 
     public void addTokenEntry(BDTokenEntry<T> tokenEntry) {
-        // 直接处理重叠，避免创建临时任务列表
+        // 常见路径：token 按源码顺序追加。直接 append，避免每次 copy + sort + merge。
+        if (tokenEntries.isEmpty()) {
+            tokenEntries.add(tokenEntry);
+            return;
+        }
+        BDTokenEntry<T> last = tokenEntries.getLast();
+        if (last.getEnd() <= tokenEntry.getStart()) {
+            if (last.getEnd() == tokenEntry.getStart()
+                    && last.getType() == tokenEntry.getType()
+                    && Objects.equals(last.getInfo(), tokenEntry.getInfo())) {
+                tokenEntries.set(tokenEntries.size() - 1, new BDTokenEntry<>(
+                        last.getStart(), tokenEntry.getEnd(), last.getType(), last.getInfo()));
+            } else {
+                tokenEntries.add(tokenEntry);
+            }
+            return;
+        }
+
+        // 重叠/乱序路径：只对受影响的条目做切片
         List<BDTokenEntry<T>> currentEntries = new ArrayList<>(tokenEntries);
         for (BDTokenEntry<T> entry : currentEntries) {
             if (entry.getStart() < tokenEntry.getEnd() && tokenEntry.getStart() < entry.getEnd()) {
@@ -30,42 +49,44 @@ public class BDTokenEntryList<T extends Enum<?> & Analyse.BDTextEnum<T>> {
         tokenEntries.add(tokenEntry);
         marg();
     }
-    public void marg(){
-        // 2. 按起始位置排序
-    tokenEntries.sort(Comparator.comparingInt(BDTokenEntry::getStart));
 
-    // 3. 合并相邻且类型相同、info 相同的条目
-    List<BDTokenEntry<T>> merged = new ArrayList<>();
-    for (BDTokenEntry<T> entry : tokenEntries) {
-        if (merged.isEmpty()) {
-            merged.add(entry);
-            continue;
+    public void marg() {
+        // 2. 按起始位置排序
+        tokenEntries.sort(Comparator.comparingInt(BDTokenEntry::getStart));
+
+        // 3. 合并相邻且类型相同、info 相同的条目
+        List<BDTokenEntry<T>> merged = new ArrayList<>();
+        for (BDTokenEntry<T> entry : tokenEntries) {
+            if (merged.isEmpty()) {
+                merged.add(entry);
+                continue;
+            }
+            BDTokenEntry<T> last = merged.getLast();
+            if (last.getEnd() == entry.getStart() &&
+                    last.getType() == entry.getType() &&
+                    Objects.equals(last.getInfo(), entry.getInfo())) {
+                // 合并为新条目（保留前者的 info）
+                BDTokenEntry<T> combined = new BDTokenEntry<>(
+                        last.getStart(), entry.getEnd(), last.getType(), last.getInfo()
+                );
+                merged.set(merged.size() - 1, combined);
+            } else {
+                merged.add(entry);
+            }
         }
-        BDTokenEntry<T> last = merged.getLast();
-        if (last.getEnd() == entry.getStart() &&
-            last.getType() == entry.getType() &&
-            Objects.equals(last.getInfo(), entry.getInfo())) {
-            // 合并为新条目（保留前者的 info）
-            BDTokenEntry<T> combined = new BDTokenEntry<>(
-                last.getStart(), entry.getEnd(), last.getType(), last.getInfo()
-            );
-            merged.set(merged.size() - 1, combined);
-        } else {
-            merged.add(entry);
-        }
-    }
-    tokenEntries.clear();
-    tokenEntries.addAll(merged);
+        tokenEntries.clear();
+        tokenEntries.addAll(merged);
     }
 
     public List<List<DataBlock<T, ?>>> checkTokenEntries(Paragraph paragraph) {
         if (tokenEntries.isEmpty()) return List.of();
         sort();
-        if (tokenEntries.getFirst().getStart() < 0)
-            throw new IllegalStateException("first token start is: %d, paragraph length is: %d".formatted(tokenEntries.getFirst().getStart(), paragraph.getLength()));
-        if (tokenEntries.getLast().getEnd() > paragraph.getLength()) {
+        if (tokenEntries.getFirst().getStart() < 0
+                || tokenEntries.getLast().getEnd() > paragraph.getLength()) {
+            // 缓存与段落短暂不一致时降级为“整段未定义”，不要清空并返回空列表，
+            // 否则整行文本会在渲染层消失。
             tokenEntries.clear();
-            return List.of();
+            return List.of(undefinedBlocks(paragraph));
         }
 
         int lastEnd = 0;
@@ -107,6 +128,14 @@ public class BDTokenEntryList<T extends Enum<?> & Analyse.BDTextEnum<T>> {
 
     public List<BDTokenEntry<T>> getTokenEntries() {
         return tokenEntries;
+    }
+
+    private List<DataBlock<T, ?>> undefinedBlocks(Paragraph paragraph) {
+        List<DataBlock<T, ?>> blocks = new ArrayList<>();
+        for (com.xx.UI.complex.textArea.content.segment.Segment<?> segment : paragraph.getSegments()) {
+            blocks.add(new DataBlock<>(undefinedType, segment, null));
+        }
+        return blocks;
     }
 
     private void addToken(int start, int end, Paragraph paragraph, T type, Object info) {

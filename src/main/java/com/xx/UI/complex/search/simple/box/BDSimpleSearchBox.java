@@ -7,18 +7,24 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
 
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public abstract class BDSimpleSearchBox<T> extends BDControl {
+    private static final Logger LOGGER = Logger.getLogger(BDSimpleSearchBox.class.getName());
     private static final String CSS_CLASS_NAME = "bd-search-box";
     protected final SimpleIntegerProperty searchResultIndex = new SimpleIntegerProperty(0);
     final SimpleBooleanProperty show = new SimpleBooleanProperty();
@@ -28,6 +34,7 @@ public abstract class BDSimpleSearchBox<T> extends BDControl {
     private final SimpleIntegerProperty searchBlockCount = new SimpleIntegerProperty(0);
     private final SimpleObjectProperty<SimpleSearchResult<T>> searchResult = new SimpleObjectProperty<>();
     private final Map<T, List<SimpleSearchResult<T>>> searchMap = new LinkedHashMap<>();
+    private final ObservableList<String> searchHistory = FXCollections.observableArrayList();
     //    这个refresh是为了刷新treeview的。
     private final SimpleBooleanProperty refresh = new SimpleBooleanProperty();
     //    刷新搜索行为
@@ -36,6 +43,7 @@ public abstract class BDSimpleSearchBox<T> extends BDControl {
     // 线程池管理
     private final ExecutorService executor;
     private final AtomicReference<Task<?>> currentTaskRef = new AtomicReference<>();
+    private final AtomicInteger searchVersion = new AtomicInteger();
     private Future<?> currentTask;
     private SearchEvent changeEvent;
 
@@ -64,13 +72,17 @@ public abstract class BDSimpleSearchBox<T> extends BDControl {
 
         if (changeEvent != null) changeEvent.onSearchStart();
         searchList.clear(); // 清空，UI 线程安全
+        final int version = searchVersion.incrementAndGet();
 
         // 取消正在运行的旧任务
         Task<?> oldTask = currentTaskRef.getAndSet(null);
         if (oldTask != null && !oldTask.isDone()) {
             oldTask.cancel(true);
         }
-        if (!show.get()) return;
+        if (!show.get()) {
+            Platform.runLater(this::clean);
+            return;
+        }
         String regex = getRegularExpression();
         Map<T, String> source = getSearchSource();
 
@@ -84,26 +96,28 @@ public abstract class BDSimpleSearchBox<T> extends BDControl {
             @Override
             protected Map<T, List<SimpleSearchResult<T>>> call() {
                 Map<T, List<SimpleSearchResult<T>>> resultMap = new LinkedHashMap<>();
+                Pattern pattern;
+                try {
+                    // 只编译一次，避免对每个条目重复编译正则
+                    pattern = Pattern.compile(regex);
+                } catch (PatternSyntaxException e) {
+                    throw new IllegalArgumentException("Invalid search regex", e);
+                }
                 for (Map.Entry<T, String> entry : source.entrySet()) {
                     if (isCancelled()) return Collections.emptyMap();
                     String text = entry.getValue();
                     if (text == null || text.isEmpty()) continue;
-                    try {
-                        Pattern pattern = Pattern.compile(regex);
-                        Matcher matcher = pattern.matcher(text);
-                        List<SimpleSearchResult<T>> matches = new ArrayList<>();
-                        while (matcher.find()) {
-                            // 跳过空匹配，避免产生无意义的高亮块
-                            if (matcher.start() == matcher.end()) {
-                                continue;
-                            }
-                            matches.add(new SimpleSearchResult<>(entry.getKey(), matcher.start(), matcher.end()));
+                    Matcher matcher = pattern.matcher(text);
+                    List<SimpleSearchResult<T>> matches = new ArrayList<>();
+                    while (matcher.find()) {
+                        // 跳过空匹配，避免产生无意义的高亮块
+                        if (matcher.start() == matcher.end()) {
+                            continue;
                         }
-                        if (!matches.isEmpty()) {
-                            resultMap.put(entry.getKey(), matches);
-                        }
-                    } catch (PatternSyntaxException e) {
-                        System.err.println("Invalid regex: " + regex);
+                        matches.add(new SimpleSearchResult<>(entry.getKey(), matcher.start(), matcher.end()));
+                    }
+                    if (!matches.isEmpty()) {
+                        resultMap.put(entry.getKey(), matches);
                     }
                 }
                 return resultMap;
@@ -113,10 +127,11 @@ public abstract class BDSimpleSearchBox<T> extends BDControl {
         currentTaskRef.set(task);
 
         task.setOnSucceeded(_ -> {
-            if (currentTaskRef.get() != task) return; // 不是最新任务，丢弃
+            if (currentTaskRef.get() != task || version != searchVersion.get()) return;
             Map<T, List<SimpleSearchResult<T>>> resultMap = task.getValue();
             int totalMatches = resultMap.values().stream().mapToInt(List::size).sum();
             Platform.runLater(() -> {
+                if (version != searchVersion.get()) return;
                 // 原子性更新
                 searchMap.clear();
                 searchMap.putAll(resultMap);
@@ -129,20 +144,26 @@ public abstract class BDSimpleSearchBox<T> extends BDControl {
                 refresh.set(!refresh.get());
                 if (!searchList.isEmpty()) {
                     searchResult.set(searchList.getFirst());
+                } else {
+                    searchResult.set(null);
                 }
+                addSearchHistory(getSearchText());
                 if (changeEvent != null) changeEvent.onSearchEnd();
             });
         });
 
         task.setOnFailed(ev -> {
-            if (currentTaskRef.get() != task) return;
+            if (currentTaskRef.get() != task || version != searchVersion.get()) return;
             Platform.runLater(() -> {
+                if (version != searchVersion.get()) return;
                 searchMap.clear();
                 searchBlockCount.set(0);
                 searchList.clear();
+                searchResult.set(null);
                 refresh.set(!refresh.get());
+                if (changeEvent != null) changeEvent.onSearchEnd();
             });
-            task.getException().printStackTrace();
+            LOGGER.log(Level.WARNING, "简单搜索执行失败", task.getException());
         });
 
         executor.submit(task);
@@ -157,8 +178,8 @@ public abstract class BDSimpleSearchBox<T> extends BDControl {
             // 直接使用用户输入的正则表达式
             return searchCase.get() ? searchText : "(?i)" + searchText;
         } else {
-            // 转义所有正则特殊字符
-            String s = searchText.replaceAll("([\\\\\\[\\]{}()*+?.^$|])", "\\\\$1");
+            // 字面量搜索：Pattern.quote 比逐字符 replaceAll 更快，也不会误伤反斜杠
+            String s = Pattern.quote(searchText);
             return searchCase.get() ? s : "(?i)" + s;
         }
     }
@@ -175,6 +196,7 @@ public abstract class BDSimpleSearchBox<T> extends BDControl {
     }
 
     void clean() {
+        searchVersion.incrementAndGet();
         searchList.clear();
         searchMap.clear();
         searchBlockCount.set(0);
@@ -184,6 +206,7 @@ public abstract class BDSimpleSearchBox<T> extends BDControl {
         if (oldTask != null && !oldTask.isDone()) {
             oldTask.cancel(true);
         }
+        refresh.set(!refresh.get());
     }
 
     @Override
@@ -229,6 +252,21 @@ public abstract class BDSimpleSearchBox<T> extends BDControl {
 
     public SimpleStringProperty searchTextProperty() {
         return searchText;
+    }
+
+    public ObservableList<String> getSearchHistory() {
+        return searchHistory;
+    }
+
+    public void addSearchHistory(String text) {
+        if (text == null || text.isEmpty()) return;
+        searchHistory.remove(text);
+        searchHistory.addFirst(text);
+        while (searchHistory.size() > 20) searchHistory.removeLast();
+    }
+
+    public void clearSearchHistory() {
+        searchHistory.clear();
     }
 
     public void previousSearchBlock() {

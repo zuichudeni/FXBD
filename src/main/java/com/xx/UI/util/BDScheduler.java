@@ -10,12 +10,12 @@ public class BDScheduler {
     private final Timeline timeline;
     private int maxRuns = 1;
 
-    public BDScheduler(Runnable task,Integer millis) {
+    public BDScheduler(Runnable task, Integer millis) {
         Objects.requireNonNull(task);
         Objects.requireNonNull(millis);
         if (millis <= 0)
             throw new IllegalArgumentException("Millis必须为正数");
-        timeline = new Timeline(new KeyFrame(Duration.millis(millis),_-> task.run()));
+        timeline = new Timeline(new KeyFrame(Duration.millis(millis), _ -> task.run()));
     }
 
     public void run() {
@@ -38,6 +38,7 @@ public class BDScheduler {
         timeline.setCycleCount(maxRuns);
         timeline.playFromStart();
     }
+
     public void dispose() {
         timeline.stop();
         timeline.getKeyFrames().clear();

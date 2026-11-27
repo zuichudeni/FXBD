@@ -57,8 +57,8 @@ public class CsvListenerImp extends CSVBaseListener {
 //        判断当前的行是否属于标题行。两个判断方法均可。
         if (ctx.parent instanceof CSVParser.HdrContext || ctx.getParent().getRuleIndex() == CSVParser.RULE_hdr) return;
         AtomicInteger i = new AtomicInteger(0);
-        Map<String,String> row = new OrderedHashMap<>();
-        header.forEach(e-> row.put(e,currentRow.get(i.getAndIncrement())));
+        Map<String, String> row = new OrderedHashMap<>();
+        header.forEach(e -> row.put(e, currentRow.get(i.getAndIncrement())));
         rows.add(row);
         super.exitRow(ctx);
     }

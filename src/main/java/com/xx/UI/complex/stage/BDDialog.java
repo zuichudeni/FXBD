@@ -25,7 +25,7 @@ public class BDDialog implements BDUI {
     private final SimpleObjectProperty<Node> expandContent = new SimpleObjectProperty<>();
     private final SimpleBooleanProperty expand = new SimpleBooleanProperty(false);
     private final Text expandText = new Text();
-    private final SimpleObjectProperty<expandAction> expandAction = new SimpleObjectProperty<>((text, expand) -> {
+    private final SimpleObjectProperty<ExpandAction> expandAction = new SimpleObjectProperty<>((text, expand) -> {
         if (expand) text.setText("隐藏详细信息");
         else text.setText("显示详细信息");
     });
@@ -50,6 +50,7 @@ public class BDDialog implements BDUI {
 
     public BDDialog(Node node) {
         this();
+        setContent(node);
     }
 
     public BDDialog setHeader(BDHeaderBarBuilder headerBarBuilder) {
@@ -119,7 +120,7 @@ public class BDDialog implements BDUI {
         return this;
     }
 
-    public BDDialog setExpand(expandAction expandAction) {
+    public BDDialog setExpand(ExpandAction expandAction) {
         this.expandAction.set(expandAction);
         return this;
     }
@@ -128,11 +129,11 @@ public class BDDialog implements BDUI {
         return expand;
     }
 
-    public expandAction getExpandAction() {
+    public ExpandAction getExpandAction() {
         return expandAction.get();
     }
 
-    public SimpleObjectProperty<expandAction> expandActionProperty() {
+    public SimpleObjectProperty<ExpandAction> expandActionProperty() {
         return expandAction;
     }
 
@@ -231,27 +232,26 @@ public class BDDialog implements BDUI {
                         if (content.get() != null) {
                             if (expandContent.get() != null) {
                                 contentRoot.getChildren().setAll(content.get());
-                                root.getChildren().setAll(header,separator,contentRoot, expandPane,actionBar);
-                            }
-                            else {
+                                root.getChildren().setAll(header, separator, contentRoot, expandPane, actionBar);
+                            } else {
                                 contentRoot.getChildren().setAll(content.get());
-                                root.getChildren().setAll(header,separator,contentRoot,actionBar);
+                                root.getChildren().setAll(header, separator, contentRoot, actionBar);
                             }
                         } else if (expandContent.get() != null) {
-                            root.getChildren().setAll(header,separator,expandPane,actionBar);
-                        }
-                        else
-                            root.getChildren().setAll(header,separator,actionBar);
-                    }
-                    else {
+                            root.getChildren().setAll(header, separator, expandPane, actionBar);
+                        } else
+                            root.getChildren().setAll(header, separator, actionBar);
+                    } else {
                         if (content.get() != null) {
                             contentRoot.getChildren().setAll(content.get());
-                            root.getChildren().setAll(header,separator,contentRoot,actionBar);
-                        }
-                        else root.getChildren().setAll(header,separator,actionBar);
+                            root.getChildren().setAll(header, separator, contentRoot, actionBar);
+                        } else root.getChildren().setAll(header, separator, actionBar);
                     }
                 }, true, content, expandContent, expand)
-                .addListener(() -> expandAction.get().action(expandText, expand.get()), true, expand, expandAction)
+                .addListener(() -> {
+                    ExpandAction action = expandAction.get();
+                    if (action != null) action.action(expandText, expand.get());
+                }, true, expand, expandAction)
                 .addListener(() -> {
                     stageBuilder.addStyleClass(dialogType.get().style);
                     if (!headerGraphicInit) {
@@ -280,7 +280,8 @@ public class BDDialog implements BDUI {
 
     public Stage build(Node node, boolean autosize) {
         Stage build = build(autosize);
-        build.initOwner(node.getScene().getWindow());
+        if (node.getScene() != null && node.getScene().getWindow() != null)
+            build.initOwner(node.getScene().getWindow());
         return build;
     }
 
@@ -293,7 +294,8 @@ public class BDDialog implements BDUI {
         stageBuilder.addStyleClass("dialog");
         Stage build = stageBuilder.build();
         build.setResizable(!autoSize);
-        if (autoSize) mapping.addListener(build::sizeToScene, false, root.widthProperty(), root.heightProperty(),expand);
+        if (autoSize)
+            mapping.addListener(build::sizeToScene, false, root.widthProperty(), root.heightProperty(), expand);
         return build;
     }
 
@@ -336,7 +338,7 @@ public class BDDialog implements BDUI {
         TEXT_GRAPHIC, GRAPHIC_TEXT
     }
 
-    public interface expandAction {
+    public interface ExpandAction {
         void action(Text text, boolean expand);
     }
 }

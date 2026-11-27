@@ -23,13 +23,18 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
 import javafx.stage.Popup;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
 import static com.xx.UI.complex.BDTabPane.BDTabItem.BD_TAB_FORMAT;
 
 public class BDTab extends BDControl {
+    private static final Logger LOGGER = Logger.getLogger(BDTab.class.getName());
     //    所属的SplitItem
     final SimpleObjectProperty<BDTabItem> splitItem = new SimpleObjectProperty<>();
     //    是否显示
     final SimpleBooleanProperty show = new SimpleBooleanProperty(false);
+    final PseudoClass TAB_SHOW = PseudoClass.getPseudoClass("show");
     //    展示的内容
     private final SimpleObjectProperty<Node> content = new SimpleObjectProperty<>();
     //    是否可关闭
@@ -45,6 +50,8 @@ public class BDTab extends BDControl {
 
     public BDTab() {
         mapping.addDisposeEvent(this::clearCachedDragImage);
+        title.addListener((_, _, _) -> clearCachedDragImage());
+        graphic.addListener((_, _, _) -> clearCachedDragImage());
     }
 
     public BDTab(String title) {
@@ -85,7 +92,7 @@ public class BDTab extends BDControl {
         drag();
 //        dispose后无法复原。
         mapping.dispose();
-        item.check();
+        if (item != null) item.check();
     }
 
     //    拖拽时，将Tab从SplitItem中暂时移除
@@ -295,7 +302,6 @@ public class BDTab extends BDControl {
         return image;
     }
 
-
     /**
      * 使用ImageView和效果API添加阴影
      */
@@ -352,9 +358,7 @@ public class BDTab extends BDControl {
         return getTitle();
     }
 
-    final PseudoClass TAB_SHOW = PseudoClass.getPseudoClass("show");
-
-//    单纯的生成本标签tab的简单UI拷贝。
+    //    单纯的生成本标签tab的简单UI拷贝。
     Node cloneNode(Popup popup, BDMapping tempMapping) {
         HBox hBox = new HBox();
         hBox.getStyleClass().add("bd-tab-clone");
@@ -394,7 +398,7 @@ public class BDTab extends BDControl {
                     Node graphicCopy = copyNode(getGraphic());
                     hBox.getChildren().add(graphicCopy);
                 } catch (Exception e) {
-                    System.err.println("Failed to copy graphic: " + e.getMessage());
+                    LOGGER.log(Level.FINE, "复制标签图标失败", e);
                 }
             }
         }
@@ -403,11 +407,11 @@ public class BDTab extends BDControl {
         text.getStyleClass().add("tab-title");
 
         BDButton closeButton = new BDButton();
-        mapping.addEventHandler(closeButton, ActionEvent.ACTION,event -> {
+        mapping.addEventHandler(closeButton, ActionEvent.ACTION, event -> {
             close();
             popup.hide();
             event.consume();
-        }).addEventHandler(hBox,MouseEvent.MOUSE_CLICKED,_->{
+        }).addEventHandler(hBox, MouseEvent.MOUSE_CLICKED, _ -> {
             show();
             popup.hide();
         });
@@ -419,14 +423,14 @@ public class BDTab extends BDControl {
         closeButton.getStyleClass().add("circle");
         closeButton.setPadding(new Insets(0, 0, 0, 0));
         closeButton.setDefaultGraphic(Util.getImageView(20, BDIcon.CLOSE_SMALL));
-        closeButton.pseudoClassStateChanged(TAB_SHOW,true);
+        closeButton.pseudoClassStateChanged(TAB_SHOW, true);
 
         Rectangle rectangle = new Rectangle();
         rectangle.setWidth(5);
         rectangle.setHeight(height);
         rectangle.getStyleClass().add("bd-tab-clone-rectangle");
         rectangle.pseudoClassStateChanged(TAB_SHOW, isShow());
-        hBox.getChildren().addAll(rectangle,text, Util.getHBoxSpring(), closeButton);
+        hBox.getChildren().addAll(rectangle, text, Util.getHBoxSpring(), closeButton);
         return hBox;
     }
 

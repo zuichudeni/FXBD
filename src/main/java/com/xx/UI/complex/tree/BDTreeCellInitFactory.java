@@ -19,13 +19,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public interface BDTreeCellInitFactory<T> {
     static int getDepth(TreeItem<?> item) {
-        Stack<TreeItem<?>> stack = new Stack<>();
-        stack.push(item);
+        if (item == null) return 0;
         int depth = 0;
-        while (!stack.isEmpty()) {
-            TreeItem<?> pop = stack.pop();
-            if (pop.getParent() != null)
-                stack.push(pop.getParent());
+        for (TreeItem<?> current = item; current != null; current = current.getParent()) {
             depth++;
         }
         return depth == 0 ? 1 : depth;
@@ -33,16 +29,19 @@ public interface BDTreeCellInitFactory<T> {
 
     static <T> LinkedHashMap<T, String> toMap(TreeItem<T> rootItem, BDTreeCellInitFactory<T> cellInitFactory) {
         LinkedHashMap<T, String> map = new LinkedHashMap<>();
-        toMap(rootItem, cellInitFactory, map);
+        if (rootItem != null && cellInitFactory != null) {
+            toMap(rootItem, cellInitFactory, map);
+        }
         return map;
     }
 
     static <T> TreeItem<T> getItem(TreeItem<T> rootItem, T t) {
+        if (rootItem == null) return null;
         Stack<TreeItem<T>> stack = new Stack<>();
         stack.push(rootItem);
         while (!stack.isEmpty()) {
             TreeItem<T> pop = stack.pop();
-            if (pop.getValue().equals(t))
+            if (Objects.equals(pop.getValue(), t))
                 return pop;
             pop.getChildren().forEach(stack::push);
         }
@@ -50,6 +49,7 @@ public interface BDTreeCellInitFactory<T> {
     }
 
     static int getIndex(TreeItem<?> root, TreeItem<?> current) {
+        if (root == null || current == null) return -1;
         Stack<TreeItem<?>> stack = new Stack<>();
         stack.push(root);
         AtomicInteger index = new AtomicInteger(0);
@@ -69,6 +69,7 @@ public interface BDTreeCellInitFactory<T> {
 
 
     static void openTo(TreeItem<?> item) {
+        if (item == null) return;
         TreeItem<?> parent = item.getParent();
         while (parent != null) {
             parent.setExpanded(true);
@@ -77,14 +78,21 @@ public interface BDTreeCellInitFactory<T> {
     }
 
     static <T> void selectAndShow(TreeView<T> treeView, T value) {
+        if (treeView == null) return;
         TreeItem<T> root = treeView.getRoot();
         if (root == null) return;
         TreeItem<T> current = getItem(root, value);
-        openTo(Objects.requireNonNull(current));
+        if (current == null) return;
+        openTo(current);
         int index = getIndex(root, current);
+        if (index < 0) return;
         treeView.getSelectionModel().clearAndSelect(index);
         int[] range = getVisibleRowRange(treeView);
-        if (range[0] != -1 && index >= range[0] && index < range[1]) return;
+        if (range[0] == -1) {
+            treeView.scrollTo(index);
+            return;
+        }
+        if (index >= range[0] && index < range[1]) return;
         if (range[0] == range[1]) {
             index -= 1;
         } else if (index < range[0])
@@ -93,14 +101,17 @@ public interface BDTreeCellInitFactory<T> {
             index -= (range[1] - range[0]) - 3;
         else if (index == range[1])
             index -= (range[1] - range[0]) - 1;
-        treeView.scrollTo(index);
+        treeView.scrollTo(Math.max(0, index));
 
     }
 
     static int[] getVisibleRowRange(TreeView<?> treeView) {
+        if (treeView == null) return new int[]{-1, -1};
         VirtualFlow<?> virtualFlow = (VirtualFlow<?>) treeView.lookup(".virtual-flow");
+        if (virtualFlow == null) return new int[]{-1, -1};
         IndexedCell<?> firstVisibleCell = virtualFlow.getFirstVisibleCell();
         IndexedCell<?> lastVisibleCell = virtualFlow.getLastVisibleCell();
+        if (firstVisibleCell == null || lastVisibleCell == null) return new int[]{-1, -1};
         return new int[]{firstVisibleCell.getIndex(), lastVisibleCell.getIndex()};
     }
 
@@ -112,15 +123,10 @@ public interface BDTreeCellInitFactory<T> {
 
     static int getDeep(TreeItem<?> parent, TreeItem<?> child) {
         if (child == null || parent == null) return -1;
-        Stack<TreeItem<?>> stack = new Stack<>();
-        AtomicInteger deep = new AtomicInteger(0);
-        stack.push(child);
-        while (!stack.isEmpty()) {
-            TreeItem<?> pop = stack.pop();
-            if (Objects.equals(parent, pop)) return deep.get();
-            if (pop.getParent() != null)
-                stack.push(pop.getParent());
-            deep.getAndIncrement();
+        int deep = 0;
+        for (TreeItem<?> current = child; current != null; current = current.getParent()) {
+            if (Objects.equals(parent, current)) return deep;
+            deep++;
         }
         return -1;
     }
@@ -130,8 +136,7 @@ public interface BDTreeCellInitFactory<T> {
         stack.push(item);
         while (!stack.isEmpty()) {
             TreeItem<?> pop = stack.pop();
-            if (pop.getParent() != null)
-                stack.push(pop);
+            if (pop.getParent() != null) stack.push(pop.getParent());
             pop.setExpanded(true);
         }
     }

@@ -9,12 +9,12 @@ import java.util.Objects;
  * 此类是用来补充dataBlock信息的标记类，只能在BDTextInitFactory类中的splitDataBlocks中的dataBlock进行设置。
  */
 public class Mark {
-    private DataBlock<? extends Analyse.BDTextEnum<? extends Enum<?>>, ? > dataBlock;
+    private DataBlock<? extends Analyse.BDTextEnum<? extends Enum<?>>, ?> dataBlock;
     private MarkNode node;
     private MARK_DIRECTION direction;
 
     public Mark(
-            DataBlock<? extends Analyse.BDTextEnum<? extends Enum<?>>, ? > dataBlock,
+            DataBlock<? extends Analyse.BDTextEnum<? extends Enum<?>>, ?> dataBlock,
             MarkNode node,
             MARK_DIRECTION direction) {
         setDataBlock(dataBlock);
@@ -22,11 +22,11 @@ public class Mark {
         setDirection(direction);
     }
 
-    public DataBlock<? extends Analyse.BDTextEnum<? extends Enum<?>>, ? > getDataBlock() {
+    public DataBlock<? extends Analyse.BDTextEnum<? extends Enum<?>>, ?> getDataBlock() {
         return dataBlock;
     }
 
-    public void setDataBlock(DataBlock<? extends Analyse.BDTextEnum<? extends Enum<?>>, ? > dataBlock) {
+    public void setDataBlock(DataBlock<? extends Analyse.BDTextEnum<? extends Enum<?>>, ?> dataBlock) {
         this.dataBlock = Objects.requireNonNull(dataBlock, "DataBlock cannot be null");
     }
 

@@ -5,7 +5,6 @@ import com.xx.UI.complex.textArea.view.dataFormat.example.json.imp.BlockEnumJson
 import com.xx.UI.complex.textArea.view.dataFormat.example.json.lexer.JSONLexer;
 import com.xx.antlr.Json.parser.JSONBaseListener;
 import com.xx.antlr.Json.parser.JSONParser;
-import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
 import java.util.ArrayList;
@@ -31,37 +30,10 @@ public class BDJsonListener extends JSONBaseListener {
 
     @Override
     public void visitTerminal(TerminalNode node) {
-        // 处理所有终结符节点
-        if (node.getSymbol().getType() == JSONLexer.STRING) {
-            // 检查这个字符串是否是键
-            if (keyNodes.contains(node)) {
-                // 这是键
-                Token<BlockEnumJson> token = Token.transform(
-                    node.getSymbol(),
-                    BlockEnumJson.KEY,
-                    node.getText()
-                );
-                rootTokens.add(token);
-            } else {
-                // 这是字符串值
-                Token<BlockEnumJson> token = Token.transform(
-                    node.getSymbol(),
-                    BlockEnumJson.STRING,
-                    node.getText()
-                );
-                rootTokens.add(token);
-            }
-        } else {
-            // 处理其他类型的token
-            BlockEnumJson type = BlockEnumJson.fromValue(node.getSymbol().getType());
-            if (type != BlockEnumJson.UNDEFINED) {
-                Token<BlockEnumJson> token = Token.transform(
-                    node.getSymbol(),
-                    type,
-                    node.getText()
-                );
-                rootTokens.add(token);
-            }
+        // 词法 token 已经覆盖了字符串/标点/数字；这里只补充“键”这一语义信息，
+        // 避免同一 terminal 被收集两次后在 BDTokenEntryList 中重复切片。
+        if (node.getSymbol().getType() == JSONLexer.STRING && keyNodes.contains(node)) {
+            rootTokens.add(Token.transform(node.getSymbol(), BlockEnumJson.KEY, node.getText()));
         }
     }
 

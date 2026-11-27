@@ -9,5 +9,7 @@ public interface BDVirtualUI {
 
     default void initVirtualProperty() {
     }
-    default void disposeVirtual(){}
+
+    default void disposeVirtual() {
+    }
 }

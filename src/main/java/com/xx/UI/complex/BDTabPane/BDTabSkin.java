@@ -69,7 +69,7 @@ public class BDTabSkin extends BDSkin<BDTab> {
                                         .addMaximizeButton()
                                         .addCloseButton())
                                 .setContent(splitPane)
-                                .setSize(layoutBounds.getHeight(),layoutBounds.getWidth())
+                                .setSize(layoutBounds.getHeight(), layoutBounds.getWidth())
                                 .build();
 
                         splitPane.getMapping()

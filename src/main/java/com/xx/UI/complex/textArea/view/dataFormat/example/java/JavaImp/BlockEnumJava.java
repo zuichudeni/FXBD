@@ -141,10 +141,6 @@ public enum BlockEnumJava implements Analyse.BDTextEnum<BlockEnumJava> {
         this.value = value;
     }
 
-    public int getValue() {
-        return value;
-    }
-
     /**
      * 根据整数值查找对应的枚举常量
      */
@@ -167,6 +163,10 @@ public enum BlockEnumJava implements Analyse.BDTextEnum<BlockEnumJava> {
             }
         }
         throw new IllegalArgumentException("无效的Token类型名称: " + name);
+    }
+
+    public int getValue() {
+        return value;
     }
 
     @Override

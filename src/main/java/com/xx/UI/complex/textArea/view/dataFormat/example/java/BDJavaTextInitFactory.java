@@ -18,6 +18,7 @@ public class BDJavaTextInitFactory extends BDTextInitFactory<BlockEnumJava> {
     public BDJavaTextInitFactory(BDTextArea textArea) {
         super(textArea, new BDAnalyseJava());
     }
+
     @Override
     public void renderingText(Text text, Region textPane, DataBlock<BlockEnumJava, ?> dataBlock) {
         // 先设置基础样式
@@ -216,7 +217,7 @@ public class BDJavaTextInitFactory extends BDTextInitFactory<BlockEnumJava> {
                 break;
             case ERROR:
                 text.getStyleClass().add("error");
-                if (dataBlock.getInfo()!= null) {
+                if (dataBlock.getInfo() != null) {
                     Tooltip tooltip = new Tooltip(dataBlock.getInfo().toString());
                     text.setOnMouseMoved(_ -> {
                         Bounds bounds = text.localToScreen(text.getLayoutBounds());
@@ -233,7 +234,7 @@ public class BDJavaTextInitFactory extends BDTextInitFactory<BlockEnumJava> {
     }
 
     @Override
-    public void renderingNode(Node node, Region nodePane, DataBlock<BlockEnumJava, ? > dataBlock) {
+    public void renderingNode(Node node, Region nodePane, DataBlock<BlockEnumJava, ?> dataBlock) {
 
     }
 }

@@ -4,22 +4,20 @@ import com.xx.UI.complex.search.simple.box.BDSimpleSearchBox;
 import com.xx.UI.complex.search.simple.box.BDSimpleSearchPane;
 
 import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Objects;
 
 public class BDListViewBySearch<T> extends BDSimpleSearchPane<T> {
     public BDListViewBySearch(BDListView<T> listView) {
         super(new BDSimpleSearchBox<>() {
             @Override
             public LinkedHashMap<T, String> getSearchSource() {
-                LinkedHashMap<T,String> map = new LinkedHashMap<>();
-                listView.getItems().forEach(item->{
-                    map.put(item,listView.getListCellInitFactory().getInfo(item));
-                });
+                LinkedHashMap<T, String> map = new LinkedHashMap<>();
+                BDListCellInitFactory<T> factory = listView.getListCellInitFactory();
+                if (factory == null) return map;
+                listView.getItems().forEach(item -> map.put(item, factory.getInfo(item)));
                 return map;
             }
-        }, listView);
+        }, Objects.requireNonNull(listView, "listView不能为null"));
         BDSimpleSearchBox<T> box = getSimpleSearchBox();
         listView.searchBox.set(box);
         box.setChangeEvent(new BDSimpleSearchBox.SearchEvent() {

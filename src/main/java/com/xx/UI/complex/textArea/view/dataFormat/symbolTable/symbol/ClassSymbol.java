@@ -9,8 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ClassSymbol extends Symbol {
-    private String superClassName;
     private final List<String> interfaceNames = new ArrayList<>();
+    private String superClassName;
     private boolean isInterface;
 
     public ClassSymbol(String name, Scope scope) {
@@ -21,17 +21,28 @@ public class ClassSymbol extends Symbol {
     public ClassSymbol(String name, Type type, Scope scope) {
         super(name, type, scope);
     }
-    
+
     public void setSuperClass(String superClassName) {
         this.superClassName = superClassName;
     }
-    
+
     public void addInterface(String interfaceName) {
         interfaceNames.add(interfaceName);
     }
-    
-    public String getSuperClassName() { return superClassName; }
-    public List<String> getInterfaceNames() { return interfaceNames; }
-    public boolean isInterface() { return isInterface; }
-    public void setInterface(boolean anInterface) { isInterface = anInterface; }
+
+    public String getSuperClassName() {
+        return superClassName;
+    }
+
+    public List<String> getInterfaceNames() {
+        return interfaceNames;
+    }
+
+    public boolean isInterface() {
+        return isInterface;
+    }
+
+    public void setInterface(boolean anInterface) {
+        isInterface = anInterface;
+    }
 }

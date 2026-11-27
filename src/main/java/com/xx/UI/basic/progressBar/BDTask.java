@@ -266,20 +266,9 @@ public abstract class BDTask<T> extends Task<T> {
      */
     private void shutdownTimeoutExecutor() {
         if (timeoutExecutor != null && !timeoutExecutor.isShutdown()) {
-            try {
-                // 先取消所有任务
-                timeoutExecutor.shutdownNow();
-
-                // 等待终止
-                if (!timeoutExecutor.awaitTermination(500, TimeUnit.MILLISECONDS)) {
-                    System.err.println("BDTask: 超时执行器未能及时关闭");
-                }
-            } catch (InterruptedException e) {
-                // 重新中断当前线程
-                Thread.currentThread().interrupt();
-            } finally {
-                timeoutExecutor = null;
-            }
+            // 不再在 UI/任务线程等待 500ms；shutdownNow 已足够回收守护线程
+            timeoutExecutor.shutdownNow();
+            timeoutExecutor = null;
         }
     }
 

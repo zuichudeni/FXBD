@@ -4,8 +4,6 @@ import com.xx.UI.complex.textArea.content.segment.TextSegment;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.io.Serializable;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 class ParagraphTest {
@@ -28,7 +26,7 @@ class ParagraphTest {
 
         // 空段落插入节点
         paragraph = new Paragraph();
-        paragraph.insertSegment(paragraph.getLength(),new NodeSegment<>("t", _ -> null));
+        paragraph.insertSegment(paragraph.getLength(), new NodeSegment<>("t", _ -> null));
         assertEquals(" ", paragraph.toString());
     }
 
@@ -68,7 +66,7 @@ class ParagraphTest {
     @Test
     void testNodeInsertionAndReplacement() {
         paragraph.appendString("Start");
-        paragraph.insertSegment(paragraph.getLength(),new NodeSegment<>("t", _ -> null));
+        paragraph.insertSegment(paragraph.getLength(), new NodeSegment<>("t", _ -> null));
         paragraph.appendString("End");
 
         assertEquals("Start End", paragraph.toString());
@@ -78,7 +76,7 @@ class ParagraphTest {
         assertEquals("StartMiddleEnd", paragraph.toString());
 
         // 文本中插入节点
-        paragraph.insertSegment(paragraph.getLength(),new NodeSegment<>("t", _ -> null));
+        paragraph.insertSegment(paragraph.getLength(), new NodeSegment<>("t", _ -> null));
         assertEquals("StartMiddleEnd ", paragraph.toString());
     }
 
@@ -87,9 +85,9 @@ class ParagraphTest {
     void testCrossSegmentReplace() {
         // 创建多段结构: [Text][Node][Text][Node][Text]
         paragraph.appendString("A");
-        paragraph.insertSegment(paragraph.getLength(),new NodeSegment<>("t", _ -> null));
+        paragraph.insertSegment(paragraph.getLength(), new NodeSegment<>("t", _ -> null));
         paragraph.appendString("B");
-        paragraph.insertSegment(paragraph.getLength(),new NodeSegment<>("t", _ -> null));
+        paragraph.insertSegment(paragraph.getLength(), new NodeSegment<>("t", _ -> null));
         paragraph.appendString("C");
 
         // 跨三段替换 (A, N1, B)
@@ -133,7 +131,7 @@ class ParagraphTest {
         paragraph.appendString("ABCDE");
 
         // 中间插入节点
-        paragraph.insertSegment(paragraph.getLength(),new NodeSegment<>("t", _ -> null));
+        paragraph.insertSegment(paragraph.getLength(), new NodeSegment<>("t", _ -> null));
         assertEquals("ABCDE ", paragraph.toString());
 
         paragraph.replaceString(1, 4, "X");
@@ -147,7 +145,7 @@ class ParagraphTest {
         paragraph.appendString("Start");
 
         // 序列操作
-        paragraph.insertSegment(paragraph.getLength(),new NodeSegment<>("t", _ -> null));
+        paragraph.insertSegment(paragraph.getLength(), new NodeSegment<>("t", _ -> null));
         paragraph.insertString(6, "Mid");
         paragraph.replaceString(5, 9, "");
         paragraph.appendString("End");
@@ -177,7 +175,7 @@ class ParagraphTest {
     // ================== 节点边界测试 ==================
     @Test
     void testNodeBoundaryOperations() {
-        paragraph.insertSegment(paragraph.getLength(),new NodeSegment<>("t", _ -> null));
+        paragraph.insertSegment(paragraph.getLength(), new NodeSegment<>("t", _ -> null));
         paragraph.appendString("Text");
 
         // 节点左边界插入
@@ -210,7 +208,7 @@ class ParagraphTest {
         paragraph.appendString("123");
         int initialLength = paragraph.getLength();
 
-        paragraph.insertSegment(paragraph.getLength(),new NodeSegment<>("t", _ -> null));
+        paragraph.insertSegment(paragraph.getLength(), new NodeSegment<>("t", _ -> null));
         assertNotEquals(initialLength, paragraph.getLength());
 
         paragraph.remove(2, 4);
@@ -243,13 +241,13 @@ class ParagraphTest {
         assertEquals("o", paragraph.getText(4, 5));
         assertThrows(IndexOutOfBoundsException.class, () -> paragraph.getText(4, 6));
         //    Hello (node为空格)
-        paragraph.insertSegment(paragraph.getLength(),new NodeSegment<>("t", _ -> null));
+        paragraph.insertSegment(paragraph.getLength(), new NodeSegment<>("t", _ -> null));
         assertEquals("H", paragraph.getText(0, 1));
         assertThrows(IndexOutOfBoundsException.class, () -> paragraph.getText(0, 7));
 
         // 混合段落 Hello Text (node为空格)End
         paragraph.appendString("Text");
-        paragraph.insertSegment(paragraph.getLength(),new NodeSegment<>("t", _ -> null));
+        paragraph.insertSegment(paragraph.getLength(), new NodeSegment<>("t", _ -> null));
         paragraph.appendString("End");
 
         // 跨段提取

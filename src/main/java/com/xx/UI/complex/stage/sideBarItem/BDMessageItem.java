@@ -12,6 +12,8 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.image.ImageView;
 
+import java.util.Objects;
+
 public class BDMessageItem extends BDSideBarItem {
     final SimpleListProperty<BDMessage<?>> messages = new SimpleListProperty<>(FXCollections.observableArrayList());
     private final BDMessageSideContent sideContent;
@@ -39,10 +41,16 @@ public class BDMessageItem extends BDSideBarItem {
             initBadge();
         }).addListener((Observable) messages, _ -> this.initBadge());
     }
-    private void initBadge(){
-        setBadge((int) messages.stream().filter(BDMessage::getUncheck).count());
+
+    private void initBadge() {
+        setBadge((int) messages.stream().filter(BDMessage::isUncheck).count());
     }
+
     public void pushMessage(BDMessage<?>... message) {
+        Objects.requireNonNull(message, "message不能为null");
+        for (BDMessage<?> bdMessage : message) {
+            Objects.requireNonNull(bdMessage, "message元素不能为null");
+        }
         messages.addAll(message);
         for (BDMessage<?> bdMessage : message)
             bdMessage.messageItem = this;

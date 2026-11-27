@@ -4,7 +4,7 @@ import com.xx.UI.complex.search.simple.box.BDSimpleSearchBox;
 import com.xx.UI.complex.search.simple.box.BDSimpleSearchPane;
 
 import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.Objects;
 
 import static com.xx.UI.complex.tree.BDTreeCellInitFactory.toMap;
 
@@ -16,7 +16,7 @@ public class BDTreeViewBySearch<T> extends BDSimpleSearchPane<T> {
             public LinkedHashMap<T, String> getSearchSource() {
                 return toMap(treeView.getRoot(), treeView.getTreeCellInitFactory());
             }
-        }, treeView);
+        }, Objects.requireNonNull(treeView, "treeView不能为null"));
         BDSimpleSearchBox<T> box = getSimpleSearchBox();
         treeView.searchBox.set(box);
         box.setChangeEvent(new BDSimpleSearchBox.SearchEvent() {

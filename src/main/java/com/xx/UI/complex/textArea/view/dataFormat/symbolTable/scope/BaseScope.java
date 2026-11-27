@@ -5,7 +5,10 @@ import com.xx.UI.complex.textArea.view.dataFormat.symbolTable.symbol.MethodSymbo
 import com.xx.UI.complex.textArea.view.dataFormat.symbolTable.symbol.Symbol;
 import com.xx.UI.complex.textArea.view.dataFormat.symbolTable.type.Type;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 public abstract class BaseScope implements Scope {
     protected final Scope enclosingScope;
@@ -17,8 +20,15 @@ public abstract class BaseScope implements Scope {
         this.enclosingScope = enclosingScope;
     }
 
-    @Override public String getScopeName() { return scopeName; }
-    @Override public Scope getEnclosingScope() { return enclosingScope; }
+    @Override
+    public String getScopeName() {
+        return scopeName;
+    }
+
+    @Override
+    public Scope getEnclosingScope() {
+        return enclosingScope;
+    }
 
     @Override
     public void define(Symbol sym) {
@@ -55,7 +65,7 @@ public abstract class BaseScope implements Scope {
     protected boolean isMethodCompatible(MethodSymbol method, List<Type> argTypes) {
         List<Type> paramTypes = method.getParameterTypes();
         if (paramTypes.size() != argTypes.size()) return false;
-        
+
         for (int i = 0; i < paramTypes.size(); i++) {
             if (!paramTypes.get(i).isAssignableFrom(argTypes.get(i))) {
                 return false;

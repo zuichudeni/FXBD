@@ -20,23 +20,24 @@ public class BDProgressContent extends BDControl {
         getStyleClass().setAll(BD_PROGRESS_CONTENT_CLASS);
     }
 
-    public void setClosable(boolean closable){
-        this.closable.set(closable);
-    }
-
     public boolean isClosable() {
         return closable.get();
+    }
+
+    public void setClosable(boolean closable) {
+        this.closable.set(closable);
     }
 
     public SimpleBooleanProperty closableProperty() {
         return closable;
     }
 
-    public void setPausable(boolean pausable){
-        this.pausable.set(pausable);
-    }
     public boolean isPausable() {
         return pausable.get();
+    }
+
+    public void setPausable(boolean pausable) {
+        this.pausable.set(pausable);
     }
 
     public SimpleBooleanProperty pausableProperty() {
