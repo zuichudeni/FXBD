@@ -1,0 +1,28 @@
+﻿java.exe : 11�� 25, 2026 1:04:16 ���� com.sun.javafx.application.PlatformImpl startup
+所在位置 行:13 字符: 1
++ & java -cp "$cp;D:\project\FXBD\target\harness-classes" UiSmoke 2>&1  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (11�� 25, 2026 1...ormImpl startup:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+����: Unsupported JavaFX configuration: classes were loaded from 'unnamed module @6d9c638'
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by com.sun.glass.utils.NativeLibLoader in an unnamed module (file:/C:/U
+sers/X...X/.m2/repository/org/openjfx/javafx-graphics/25/javafx-graphics-25-win.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+lookup: lineNumbers=10 gutters=10 currentLines=10 carets=10 guides=6
+gutter bounds=BoundingBox [minX:0.0, minY:0.0, minZ:0.0, width:52.0, height:26.4, depth:0.0, maxX:52.0, maxY:26.4, maxZ:0.0] width=52.0 visible=true
+flow padding=Insets [top=3.0, right=0.0, bottom=3.0, left=52.0] bounds=BoundingBox [minX:0.0, minY:0.0, minZ:0.0, width:170.4, height:26.4, depth:0.0, maxX:170.4, maxY:26.4, maxZ:0.0] layoutX=0.0
+text pane layoutX=52.0 w=63.19999694824219 text=package
+token 'package' classes=BDTextarea-java-text keyword fill=0x0033b3ff
+token 'demo' classes=BDTextarea-java-text identifier fill=0x871094ff
+token 'class' classes=BDTextarea-java-text keyword fill=0x0033b3ff
+line-number text=1 fill=0x636366ff bounds=BoundingBox [minX:0.0, minY:0.0, minZ:0.0, width:21.6, height:24.8, depth:0.0, maxX:21.6, maxY:24.8, maxZ:0.0]
+caret fill=0x000000ff x=0.0 y=3.0 h=21.2
+visible current lines=1
+current-line fill=0xf2f2f7ff opacity=0.6 visible=false
+search pane ok
+file api: type=PYTHON file=D:\project\FXBD\target\harness\saved.txt
+snapshot=D:\project\FXBD\target\harness\ui-smoke.png
